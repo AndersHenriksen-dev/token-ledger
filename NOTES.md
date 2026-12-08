@@ -25,7 +25,7 @@ One line each: what I chose, and the reason. Include the options I chose against
 - Traces (beta) on from milestone 2.
 - Unit of work is a PR; quality signal is merged plus CI passed.
 - Admin API: a mock with a synthetic company plus a small real Console spend, since my subscription use never shows there.
-- Real out-of-pocket cost capped at $10 (API credits for the Admin API test only); everything else is free or on Max.
+- Real out-of-pocket cost is $0: the Admin API test uses the monthly API credits that come with Max, with no purchased credits or auto-reload.
 - Budget alerts optional, amounts set from the milestone 1 baseline.
 - Public findings as percentages only, never raw dollars.
 

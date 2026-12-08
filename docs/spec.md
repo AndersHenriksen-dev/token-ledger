@@ -160,10 +160,10 @@ only. The secret scan in CI and pre-commit stays on.
 | OTel Collector, DuckDB, Grafana OSS, Docker Desktop (personal use), Python, uv | $0 |
 | GitHub public repo and Actions minutes | $0, Actions is free on public repos |
 | Hosting, domain | $0, nothing is hosted |
-| Anthropic API credits for the real Admin API test (milestone 5) | About $5 one-time prepaid; $0 if Max API credits cover it or I use the mock only |
-| **Total** | **$0 to $10** |
+| API usage for the real Admin API test (milestone 5) | $0, paid from the monthly API credits that come with Max |
+| **Total** | **$0** |
 
-Guards: a $10 spend limit and no auto-reload in the Console; any LLM judge runs through Claude Code on Max, not the
+Guards: no purchased credits and no auto-reload in the Console, so spend stops when the Max credits run out (they expire each billing cycle); any LLM judge runs through Claude Code on Max, not the
 API; no paid extra usage on the Max plan.
 
 **Definition of done, milestone 1:**
