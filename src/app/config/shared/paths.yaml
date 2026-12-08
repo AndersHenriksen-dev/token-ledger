@@ -1,0 +1,5 @@
+# Where the project reads its input and writes its results, relative to the repo root.
+# All three are git-ignored, so a result has to be reproducible from raw/ and the code.
+raw_dir: data/raw
+processed_dir: data/processed
+outputs_dir: outputs

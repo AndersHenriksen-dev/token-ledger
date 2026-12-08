@@ -1,0 +1,84 @@
+{
+    // Search in git-ignored files too, so data/ and outputs/ are findable.
+    "search.useIgnoreFiles": false,
+    // Python environment
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+    "python.terminal.activateEnvInCurrentTerminal": true,
+    "python.terminal.activateEnvironment": true,
+    "terminal.integrated.env.windows": {
+        "VIRTUAL_ENV": "${workspaceFolder}/.venv",
+        "PATH": "${workspaceFolder}/.venv/Scripts;${env:PATH}"
+    },
+    // Terminal
+    "terminal.integrated.defaultProfile.windows": "Git Bash",
+    "terminal.integrated.defaultProfile.linux": "bash",
+    "terminal.integrated.defaultProfile.osx": "bash",
+    "terminal.integrated.profiles.windows": {
+        "Git Bash": {
+            "path": "C:\\Program Files\\Git\\bin\\bash.exe",
+            "args": [
+                "--login",
+                "-i"
+            ]
+        }
+    },
+    // Editor
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+        "source.organizeImports": "explicit",
+        "source.fixAll.ruff": "explicit"
+    },
+    "diffEditor.maxComputationTime": 0,
+    // Python-specific. The ruler matches line-length in pyproject.toml.
+    "[python]": {
+        "editor.defaultFormatter": "charliermarsh.ruff",
+        "editor.rulers": [
+            120
+        ],
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true
+    },
+    // Types are checked by mypy, configured in pyproject.toml under [tool.mypy], so the editor and
+    // CI always agree. Run it with `uv run mypy src`.
+    "python.testing.pytestArgs": [
+        "tests"
+    ],
+    "python.testing.unittestEnabled": false,
+    "python.testing.pytestEnabled": true,
+    // Ruff
+    "ruff.enable": true,
+    "ruff.organizeImports": true,
+    "ruff.fixAll": true,
+    // Docstrings are Google style, matching convention in [tool.ruff.lint.pydocstyle].
+    "autoDocstring.docstringFormat": "google",
+    "autoDocstring.generateDocstringOnEnter": true,
+    "autoDocstring.guessTypes": true,
+    // Files
+    "files.insertFinalNewline": true,
+    "files.trimTrailingWhitespace": true,
+    "files.exclude": {
+        "**/.pytest_cache": true,
+        "**/__pycache__": true,
+        "**/.mypy_cache": true,
+        "**/.ruff_cache": true
+    },
+    "explorer.copyRelativePathSeparator": "/",
+    // Git. The commit-message lengths match the convention in .claude/reference/git-workflow.md.
+    "git.autofetch": true,
+    "git.pruneOnFetch": true,
+    "git.fetchOnPull": true,
+    "git.rebaseWhenSync": true,
+    "git.pullBeforeCheckout": true,
+    "git.branchProtection": [
+        "main"
+    ],
+    "git.branchProtectionPrompt": "alwaysPrompt",
+    "git.enableSmartCommit": false,
+    "git.suggestSmartCommit": false,
+    "git.inputValidation": true,
+    "git.inputValidationSubjectLength": 50,
+    "git.inputValidationLength": 72,
+    "git.mergeEditor": true,
+    "git.useForcePushWithLease": true,
+    "git.confirmForcePush": true
+}

@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read # the secret scan lists a pull request's commits through the API
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tests: ${{ steps.select.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the script compares this commit with its base
+      - name: Select the tests this commit needs
+        id: select
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: bash .github/scripts/select_tests.sh "$BASE" "${{ github.sha }}"
+
+  checks:
+    name: Lint, types and tests
+    needs: changes
+    # Nothing Python changed, so there is nothing for ruff, mypy or pytest to look at.
+    if: needs.changes.outputs.tests != 'none'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true # the uv download cache, keyed on the lockfile
+          cache-dependency-glob: uv.lock
+      # mypy re-checks only what changed when it can read its own cache from the last run.
+      # Ruff has a cache too, but it runs in milliseconds here, so fetching one would cost more
+      # time than it saves.
+      - uses: actions/cache@v4
+        with:
+          path: .mypy_cache
+          key: mypy-${{ runner.os }}-${{ hashFiles('uv.lock') }}-${{ github.sha }}
+          restore-keys: |
+            mypy-${{ runner.os }}-${{ hashFiles('uv.lock') }}-
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src
+      - name: Tests
+        env:
+          SELECTED: ${{ needs.changes.outputs.tests }}
+        run: |
+          if [ "$SELECTED" = "all" ]; then
+            uv run pytest
+          else
+            echo "Only these cover what changed: $SELECTED"
+            uv run pytest $SELECTED
+          fi
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false" # commenting needs write access; a leak still fails the job
