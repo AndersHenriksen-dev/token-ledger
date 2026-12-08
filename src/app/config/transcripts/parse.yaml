@@ -1,0 +1,13 @@
+# How tool calls are reduced to something safe to store. Only the program name of a shell
+# command is kept, never the full line, so a secret passed on the command line stays out.
+shell_tools: [Bash, PowerShell]
+# Tools whose input names a single file. The key is where that tool keeps the path.
+file_path_keys: [file_path, notebook_path]
+# Commands that only run another program: the program after them is what gets recorded.
+wrappers: ["uv run", "uvx", "npx", "poetry run", "pnpm exec", "python -m", "py -m"]
+# Commands skipped when picking the program from `cd repo && pytest`.
+skipped_programs: [cd, set, export]
+# Longest program name kept, and the most digits it may hold. Anything past either, or with odd
+# characters, is stored as "other", because a long or digit-heavy token is more likely a key.
+max_program_length: 24
+max_program_digits: 3
