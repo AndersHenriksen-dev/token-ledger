@@ -1,5 +1,5 @@
-# The live telemetry stack: `docker compose up -d`, then point Claude Code at it with the block
-# `uv run ledger telemetry-env` prints.
+# The live stack: the Collector, and Grafana on http://127.0.0.1:3000. `docker compose up -d`, then
+# point Claude Code at the Collector with the block `uv run ledger telemetry-env` prints.
 services:
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.166.0
@@ -14,3 +14,21 @@ services:
       # Localhost only: nothing outside this PC can send to or read from the collector.
       - "127.0.0.1:4317:4317"
       - "127.0.0.1:4318:4318"
+
+  grafana:
+    # The DuckDB plugin needs glibc, so the Ubuntu image, not the default Alpine one.
+    image: grafana/grafana:13.4.0-ubuntu
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      GF_PLUGINS_PREINSTALL_SYNC: motherduck-duckdb-datasource@0.4.0@https://github.com/motherduckdb/grafana-duckdb-datasource/releases/download/v0.4.0/motherduck-duckdb-datasource-0.4.0.zip
+      # The plugin is not signed by Grafana, so it has to be allowed by name.
+      GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: motherduck-duckdb-datasource
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/token-ledger.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      # Parquet copies of the ledger, rewritten by `ledger backfill` and `ledger load-otel`.
+      - ./data/processed/dashboard:/ledger:ro
+    ports:
+      - "127.0.0.1:3000:3000"

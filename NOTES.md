@@ -50,6 +50,9 @@ One line each: what I chose, and the reason. Include the options I chose against
 - `load-otel` rebuilds the three `otel_*` tables from all files each run, like the backfill. It never touches the transcript tables.
 - Traces stay opt-in (`ledger telemetry-env --traces`): spans are a Claude Code beta. Span events are never read, since `tool.output` lives there.
 - The repo and version attributes are turned on (`OTEL_METRICS_INCLUDE_REPOSITORY`, `OTEL_METRICS_INCLUDE_VERSION`) so cost splits per repo without the path heuristic.
+- Grafana 13.4 (Ubuntu image, the plugin needs glibc) with MotherDuck's DuckDB plugin 0.4.0, which is unsigned and allowed by name. I approved that.
+- Grafana reads Parquet copies in `data/processed/dashboard/`, written after every load and swapped in by rename. A DuckDB file allows one writing process, so a plugin holding `ledger.duckdb` open would block the loaders. The copies leave out `sessions.cwd` and the raw attribute JSON.
+- Every dashboard query is run against the fixtures in a test, with `$__timeFilter` widened, so a broken panel fails CI.
 - Sensitive columns: `transcript_tool_calls.file_path` and `sessions.cwd` hold local paths, including my user name. They stay in git-ignored `data/`.
 
 ## Data I do not trust
