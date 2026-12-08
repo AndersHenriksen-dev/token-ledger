@@ -9,6 +9,8 @@ from pathlib import Path
 
 import duckdb
 
+from app.lib.ledger.dashboard import CONFIG as DASHBOARD
+from app.lib.ledger.dashboard import export_dashboard_data
 from app.lib.ledger.report import cost_per_project, format_report, parse_window
 from app.lib.ledger.store import write_ledger
 from app.lib.shared.paths import processed_dir, raw_dir
@@ -58,6 +60,7 @@ def backfill(source: Path, db: Path) -> str:
                 ).fetchall()
             )
         )
+        export_dashboard_data(con, db.parent / DASHBOARD.dir_name)
     return _summary(transcripts, unpriced)
 
 
@@ -86,6 +89,7 @@ def load_otel(source: Path, db: Path) -> str:
     db.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(db)) as con:
         write_telemetry(con, telemetry)
+        export_dashboard_data(con, db.parent / DASHBOARD.dir_name)
         return _otel_summary(telemetry, con)
 
 

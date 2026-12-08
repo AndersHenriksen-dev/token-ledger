@@ -1,0 +1,11 @@
+# What the Grafana dashboard reads. Each table is copied to a Parquet file in this folder under
+# data/processed/ after every load, so Grafana never holds a lock on the ledger file.
+dir_name: dashboard
+# Table name -> columns left out of its file. Raw attribute JSON and local paths add size and
+# personal data without adding a panel.
+tables:
+  sessions: [cwd]
+  transcript_messages: []
+  otel_events: [attributes]
+  otel_metrics: [attributes]
+  otel_spans: [attributes]
