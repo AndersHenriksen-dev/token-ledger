@@ -1,0 +1,6 @@
+# Where the mock Admin API listens and the key it accepts. Localhost only: it is a test double.
+# The key is a placeholder, not a real Admin API key; send it as x-api-key.
+host: 127.0.0.1
+port: 8765
+api_key: mock-admin-key
+beta: analytics-usage-cost-2026-08-24

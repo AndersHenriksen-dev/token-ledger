@@ -37,6 +37,10 @@ One line each: what I chose, and the reason. Include the options I chose against
 - Milestone 1 rebuilds every table on each backfill: simple, idempotent, and fast enough for one person's history.
 - Prices live in `config/ledger/prices.yaml`, matched by longest model-id prefix. An unknown model gets no cost and is reported as unpriced, never guessed.
 - Shell commands keep only the program name (`cd x && uv run pytest` is `pytest`); `VAR=value` prefixes are dropped and odd names become `other`, so no argument or secret is stored.
+- Mock Admin API (`uv run mock-admin-api`, localhost:8765) serves a seeded synthetic company: 4 teams as workspaces, 16 users, one production key per team, June to November 2026 hourly. Same seed, same ids and numbers, so tests and dashboards stay stable.
+- The mock mirrors the analytics `usage` and `cost` endpoints (beta `analytics-usage-cost-2026-08-24`) plus `workspaces`, `users`, `api_keys` and `me`. Team budgets come from `/mock/budgets`, a mock-only path, because the real API has no team budgets.
+- Mock costs use `config/ledger/prices.yaml`, so mock and transcript costs share one price table. No discounts: `amount` equals `list_amount`.
+- Two planted spikes (Data Science in September, Growth in November) are the only months over budget, so budget alerts have a known answer.
 - Sensitive columns: `transcript_tool_calls.file_path` and `sessions.cwd` hold local paths, including my user name. They stay in git-ignored `data/`.
 
 ## Data I do not trust
@@ -54,6 +58,10 @@ Problems that can change an answer go first.
 - Long-context surcharges are only in the price table for Sonnet 4/4.5 (above 200K) and Haiku 5.5 (above 100K). Other models with a long-context rate are under-costed for prompts above the threshold. Find them: `transcript_messages` where input plus cache tokens is above 200,000.
 - Haiku 5.5 cache read and write rates are taken as 0.1x, 1.25x and 2x input; the docs I checked give only input and output.
 - Fast mode is priced as 2x for Opus 5.5, Opus 5 and Fable 5.2, read from `usage.speed`. If older transcripts lack that field, fast calls are costed at standard rates.
+
+- The mock's response shapes come from the Usage and Cost API docs (December 2026). Details the docs do not show are guesses: the `api_actor` object (`api_key_id`, `name`), the list envelope and key fields for `users` and `api_keys`, and whether empty buckets are returned (the mock leaves them out). Check against one real response in milestone 5.
+- The mock does not enforce the real "within the last 365 days, not before 2026-01-01" rule, so old ranges that work on the mock can fail on the real API.
+- Mock usage is hourly. A `1m` bucket puts the whole hour at its first minute.
 
 ## Next day
 

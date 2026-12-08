@@ -1,0 +1,14 @@
+# Limits of the real Usage and Cost analytics endpoints (docs checked December 2026), so code that
+# works against the mock also stays inside them against the real API.
+max_span_days: 31
+max_minute_span_hours: 24
+max_group_by: 5
+default_limit: 20
+max_limit: 1000
+# The synthetic company does not vary these dimensions, so every record carries one value.
+# Any other dimension the real API offers (agent_id, session_id and so on) is always null here.
+constant_dimensions:
+  service_tier: standard
+  speed: standard
+  context_window: 0-200k
+  inference_geo: global

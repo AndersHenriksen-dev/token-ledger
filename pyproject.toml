@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 ledger = "app.lib.ledger.cli:main"
+mock-admin-api = "app.lib.mock_admin.server:main"
 
 [dependency-groups]
 dev = [
