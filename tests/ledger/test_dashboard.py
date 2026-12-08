@@ -55,3 +55,22 @@ class TestDashboardQueries:
         runnable = TIME_FILTER.sub(r"\1 BETWEEN TIMESTAMP '2000-01-01' AND TIMESTAMP '2100-01-01'", sql)
         rows = duckdb.sql(runnable.replace("/ledger/", f"{files.as_posix()}/")).fetchall()
         assert rows, f"{title} returned no rows"
+
+
+class TestRobustness:
+    def test_path_with_a_quote(self, tmp_path: Path) -> None:
+        con = duckdb.connect()
+        con.execute("CREATE TABLE otel_spans AS SELECT 1 AS span_id, '{}'::JSON AS attributes")
+        out = tmp_path / "o'brien"
+        assert export_dashboard_data(con, out) == ["otel_spans"]
+        assert (out / "otel_spans.parquet").is_file()
+
+    def test_locked_file_warns_instead_of_failing(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        def refuse(*_: object) -> None:
+            raise PermissionError("in use")
+
+        monkeypatch.setattr("app.lib.ledger.dashboard.os.replace", refuse)
+        monkeypatch.setattr("app.lib.ledger.dashboard.CONFIG.replace_wait_seconds", 0)
+        summary = backfill(FIXTURES / "transcripts", tmp_path / "ledger.duckdb")
+        assert "5 API calls" in summary and "Dashboard files not refreshed" in summary
+        assert not list((tmp_path / "dashboard").glob("*.tmp"))

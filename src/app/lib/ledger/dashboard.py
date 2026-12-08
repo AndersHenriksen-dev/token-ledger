@@ -8,6 +8,7 @@ files are read per query and replaced whole, so the two never block each other.
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 import duckdb
@@ -20,6 +21,8 @@ class DashboardConfig(Strict):
 
     dir_name: str
     tables: dict[str, list[str]]
+    replace_attempts: int
+    replace_wait_seconds: float
 
 
 CONFIG = config_for(__name__, DashboardConfig)
@@ -35,6 +38,19 @@ def _select(table: str, excluded: list[str]) -> str:
     return f"SELECT *{exclude} FROM {table}"
 
 
+def _replace(partial: Path, target: Path) -> None:
+    """Swap the new file in. Windows refuses while Grafana is reading the old one, so try a few times."""
+    for attempt in range(CONFIG.replace_attempts):
+        try:
+            os.replace(partial, target)
+            return
+        except PermissionError:
+            if attempt == CONFIG.replace_attempts - 1:
+                partial.unlink(missing_ok=True)
+                raise
+            time.sleep(CONFIG.replace_wait_seconds)
+
+
 def export_dashboard_data(con: duckdb.DuckDBPyConnection, out_dir: Path) -> list[str]:
     """Write one Parquet file per configured table that exists, and return the tables written.
 
@@ -48,7 +64,8 @@ def export_dashboard_data(con: duckdb.DuckDBPyConnection, out_dir: Path) -> list
             continue
         target = out_dir / f"{table}.parquet"
         partial = target.with_suffix(".parquet.tmp")
-        con.execute(f"COPY ({_select(table, excluded)}) TO '{partial.as_posix()}' (FORMAT parquet)")
-        os.replace(partial, target)
+        quoted = partial.as_posix().replace("'", "''")
+        con.execute(f"COPY ({_select(table, excluded)}) TO '{quoted}' (FORMAT parquet)")
+        _replace(partial, target)
         written.append(table)
     return written

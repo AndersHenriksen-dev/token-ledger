@@ -348,7 +348,7 @@
             "type": "motherduck-duckdb-datasource",
             "uid": "ledger"
           },
-          "rawSql": "SELECT tool_name, count(*) AS calls, round(100.0 * count(*) FILTER (WHERE NOT success) / count(*), 1) AS failed_pct, round(avg(tool_result_size_bytes) / 1024, 1) AS avg_result_kb, max(tool_result_size_bytes) AS max_result_bytes FROM read_parquet('/ledger/otel_events.parquet') WHERE event_name = 'tool_result' AND $__timeFilter(ts) GROUP BY 1 ORDER BY calls DESC",
+          "rawSql": "SELECT tool_name, count(*) AS calls, round(100.0 * count(*) FILTER (WHERE NOT success) / count(*), 1) AS failed_pct, round(avg(tool_result_size_bytes) / 1024, 1) AS avg_result_kb, count(*) FILTER (WHERE tool_result_size_bytes > 20480) AS over_20kb, max(tool_result_size_bytes) AS max_result_bytes FROM read_parquet('/ledger/otel_events.parquet') WHERE event_name = 'tool_result' AND $__timeFilter(ts) GROUP BY 1 ORDER BY calls DESC",
           "format": "table",
           "editorMode": "code"
         }
@@ -381,7 +381,7 @@
             "type": "motherduck-duckdb-datasource",
             "uid": "ledger"
           },
-          "rawSql": "SELECT event_name, coalesce(error_type, model) AS kind, count(*) AS n FROM read_parquet('/ledger/otel_events.parquet') WHERE (event_name = 'api_error' OR (event_name = 'tool_result' AND NOT success)) AND $__timeFilter(ts) GROUP BY ALL ORDER BY n DESC",
+          "rawSql": "SELECT event_name, coalesce(error_type, tool_name, model) AS kind, count(*) AS n FROM read_parquet('/ledger/otel_events.parquet') WHERE (event_name = 'api_error' OR (event_name = 'tool_result' AND NOT success)) AND $__timeFilter(ts) GROUP BY ALL ORDER BY n DESC",
           "format": "table",
           "editorMode": "code"
         }

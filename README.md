@@ -20,7 +20,8 @@ uv run ledger load-otel           # rebuild otel_metrics, otel_events and otel_s
 ```
 
 The dashboard is Grafana on http://127.0.0.1:3000 (first login admin/admin). It reads Parquet copies of the ledger
-that `backfill` and `load-otel` write to `data/processed/dashboard/`, so Grafana never locks the DuckDB file.
+that `backfill` and `load-otel` write to `data/processed/dashboard/`, so Grafana never locks the DuckDB file. Run a load before the first `docker compose up`, so that folder exists
+and is yours rather than Docker's.
 
 Prompts, responses and tool content are removed three times: Claude Code redacts them unless an `OTEL_LOG_*` flag is
 set, the Collector deletes those attributes and events, and the loader drops them again. `load-otel` says so if it
