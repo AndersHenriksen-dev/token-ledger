@@ -4,11 +4,11 @@ Written while working, not afterwards. The README and the spoken summary are bui
 
 ## Goal
 
-One sentence on the question this work answers, or the decision it supports.
+Show where my Claude Code tokens and money go, what was wasted, and whether a rule or model change made work cheaper without making it worse. Full spec: [docs/spec.md](docs/spec.md).
 
-- **Deliverable:** what will exist when the time is up, and how someone runs it.
-- **Out of scope:** what is deliberately not being built.
-- **Time:** how long this should take, and what gets cut first if it runs long.
+- **Deliverable:** a local OTel Collector, DuckDB ledger, Grafana dashboard, weekly report and budget alerts, run with `docker compose up` and `uv run ledger`.
+- **Out of scope:** multi-user, cloud hosting, SaaS, cloud session telemetry, employer data.
+- **Time:** tier S (milestones 1 and 2) first, about 2 weekends. Tiers M and L after; the company view and experiment get cut first.
 
 ## Assumptions
 
@@ -17,6 +17,16 @@ One line each: what I am taking to be true, and why nothing in the input settles
 ## Decisions
 
 One line each: what I chose, and the reason. Include the options I chose against where that is the interesting part.
+
+- Learning first, tool second, portfolio last.
+- One public repo; real telemetry and transcripts stay in git-ignored `data/` and `outputs/`. A second private repo adds sync work, no safety.
+- Collector plus DuckDB, Grafana on top: I learn the pieces instead of a packaged backend.
+- Local sessions only; cloud sessions would need a public OTLP endpoint.
+- Traces (beta) on from milestone 2.
+- Unit of work is a PR; quality signal is merged plus CI passed.
+- Admin API: a mock with a synthetic company plus a small real Console spend, since my subscription use never shows there.
+- Budget alerts as Windows notifications plus a line in the weekly report.
+- Public findings as percentages only, never raw dollars.
 
 ## Data I do not trust
 
