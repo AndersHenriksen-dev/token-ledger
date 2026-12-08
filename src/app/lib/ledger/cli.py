@@ -1,4 +1,4 @@
-"""The `ledger` command: `ledger backfill` builds the ledger, `ledger report` reads it."""
+"""The `ledger` command: `backfill` and `load-otel` build the ledger, `report` reads it, `telemetry-env` sets it up."""
 
 from __future__ import annotations
 
@@ -11,8 +11,11 @@ import duckdb
 
 from app.lib.ledger.report import cost_per_project, format_report, parse_window
 from app.lib.ledger.store import write_ledger
-from app.lib.shared.paths import processed_dir
+from app.lib.shared.paths import processed_dir, raw_dir
 from app.lib.shared.settings import Strict, config_for
+from app.lib.telemetry.env import settings_snippet
+from app.lib.telemetry.otlp import Telemetry, read_telemetry
+from app.lib.telemetry.store import write_telemetry
 from app.lib.transcripts.parse import Transcripts, read_transcripts, transcript_files
 
 
@@ -21,6 +24,7 @@ class CliConfig(Strict):
 
     source_dir: str
     db_name: str
+    otel_dir: str
     default_window: str
 
 
@@ -57,6 +61,34 @@ def backfill(source: Path, db: Path) -> str:
     return _summary(transcripts, unpriced)
 
 
+def _otel_summary(telemetry: Telemetry, con: duckdb.DuckDBPyConnection) -> str:
+    lines = [
+        f"Read {telemetry.files} files, {telemetry.lines} exports ({telemetry.bad_lines} unreadable).",
+        f"Wrote {len(telemetry.metric_points)} metric points, {len(telemetry.events)} events, "
+        f"{len(telemetry.spans)} spans.",
+    ]
+    if telemetry.redacted_attributes or telemetry.dropped_events:
+        lines.append(
+            f"Dropped {telemetry.redacted_attributes} content attributes and {telemetry.dropped_events} content "
+            "events that the Collector should have removed. Check collector/otel-collector.yaml."
+        )
+    (cumulative,) = con.execute("SELECT count(*) FROM otel_metrics WHERE temporality = 'cumulative'").fetchone() or (0,)
+    if cumulative:
+        lines.append(f"{cumulative} metric points are cumulative, so summing them overcounts. Set delta temporality.")
+    return "\n".join(lines)
+
+
+def load_otel(source: Path, db: Path) -> str:
+    """Rebuild the `otel_*` tables from the Collector's files under `source` and say what was read."""
+    if not source.is_dir():
+        raise SystemExit(f"No telemetry folder at {source}. Start the Collector with `docker compose up -d`.")
+    telemetry = read_telemetry(source)
+    db.parent.mkdir(parents=True, exist_ok=True)
+    with duckdb.connect(str(db)) as con:
+        write_telemetry(con, telemetry)
+        return _otel_summary(telemetry, con)
+
+
 def report(db: Path, window: str, now: datetime) -> str:
     """Cost per project over the window ending at `now` (naive UTC)."""
     if not db.is_file():
@@ -72,6 +104,10 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     fill = commands.add_parser("backfill", help="rebuild the ledger from Claude Code transcripts")
     fill.add_argument("--source", type=Path, default=Path(CONFIG.source_dir).expanduser(), help="transcript folder")
+    otel = commands.add_parser("load-otel", help="rebuild the otel tables from the Collector's files")
+    otel.add_argument("--source", type=Path, default=raw_dir() / CONFIG.otel_dir, help="Collector output folder")
+    env = commands.add_parser("telemetry-env", help="print the settings that send telemetry to the Collector")
+    env.add_argument("--traces", action="store_true", help="also turn on the traces beta")
     show = commands.add_parser("report", help="cost per project")
     show.add_argument("--last", default=CONFIG.default_window, help="window such as 30d")
     return parser
@@ -82,6 +118,10 @@ def main(argv: list[str] | None = None) -> None:
     args = _parser().parse_args(argv)
     if args.command == "backfill":
         print(backfill(args.source, args.db))
+    elif args.command == "load-otel":
+        print(load_otel(args.source, args.db))
+    elif args.command == "telemetry-env":
+        print(settings_snippet(args.traces))
     else:
         try:
             print(report(args.db, args.last, datetime.now(UTC).replace(tzinfo=None)))

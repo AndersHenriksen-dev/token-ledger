@@ -1,4 +1,6 @@
 # Where the backfill reads transcripts and where the ledger lives.
 source_dir: ~/.claude/projects
 db_name: ledger.duckdb
+# Where the Collector writes, under the raw data folder. compose.yaml mounts the same folder.
+otel_dir: otel
 default_window: 30d

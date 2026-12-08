@@ -1,0 +1,35 @@
+# How the OTLP JSON lines the Collector writes are read.
+#
+# The file exporter appends one line per export, and a rotated file keeps the same prefix, so
+# each signal is every file matching its pattern.
+files:
+  metrics: "metrics*.jsonl"
+  logs: "logs*.jsonl"
+  traces: "traces*.jsonl"
+# Attributes that carry content or identify me. The Collector already deletes them
+# (collector/otel-collector.yaml, kept in step by a test); the loader drops them again, so a file
+# that bypassed the Collector still never puts them in DuckDB.
+redacted_keys:
+  - prompt
+  - prompt_text
+  - user_prompt
+  - response
+  - response.model_output
+  - new_context
+  - system_reminders
+  - system_prompt_preview
+  - user_system_prompt
+  - tool_parameters
+  - tool_input
+  - full_command
+  - bash_command
+  - hook_definitions
+  - body
+  - error
+  - user.email
+  - host.name
+# Events that exist only to carry content. Dropped whole, by the Collector and by the loader.
+dropped_events:
+  - api_request_body
+  - api_response_body
+  - system_prompt

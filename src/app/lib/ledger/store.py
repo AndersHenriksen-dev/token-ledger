@@ -5,12 +5,12 @@ Every table is rebuilt from scratch, so running the backfill twice gives the sam
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Any
 
 import duckdb
 
 from app.lib.ledger.prices import PRICES, PriceTable, price_call
+from app.lib.shared.tables import replace_table
 from app.lib.transcripts.parse import Transcripts
 
 PRICES_SCHEMA = """
@@ -47,20 +47,6 @@ FROM session_places p
 LEFT JOIN transcript_messages m USING (session_id)
 GROUP BY ALL
 """
-
-
-def _replace_table(con: duckdb.DuckDBPyConnection, name: str, schema: str, rows: Sequence[tuple[Any, ...]]) -> None:
-    """Recreate a table and fill it in one statement.
-
-    Rows go in as one list per column and come back out through `unnest`, which DuckDB runs as a
-    single vectorised insert; `executemany` would take minutes on a year of transcripts.
-    """
-    con.execute(f"CREATE OR REPLACE TABLE {name} ({schema})")
-    if not rows:
-        return
-    columns = list(zip(*rows, strict=True))
-    unnests = ", ".join(f"unnest(${index + 1})" for index in range(len(columns)))
-    con.execute(f"INSERT INTO {name} SELECT {unnests}", [list(column) for column in columns])
 
 
 def _price_rows(table: PriceTable) -> list[tuple[Any, ...]]:
@@ -118,11 +104,11 @@ def write_ledger(con: duckdb.DuckDBPyConnection, transcripts: Transcripts, table
     """Replace the price, transcript and session tables with what was just read."""
     con.execute("BEGIN TRANSACTION")
     try:
-        _replace_table(con, "prices", PRICES_SCHEMA, _price_rows(table))
-        _replace_table(con, "transcript_messages", MESSAGES_SCHEMA, _message_rows(transcripts, table))
-        _replace_table(con, "transcript_tool_calls", TOOL_CALLS_SCHEMA, _tool_rows(transcripts))
+        replace_table(con, "prices", PRICES_SCHEMA, _price_rows(table))
+        replace_table(con, "transcript_messages", MESSAGES_SCHEMA, _message_rows(transcripts, table))
+        replace_table(con, "transcript_tool_calls", TOOL_CALLS_SCHEMA, _tool_rows(transcripts))
         places = [(s.session_id, s.project, s.cwd, s.git_branch) for s in transcripts.sessions]
-        _replace_table(con, "session_places", SESSION_PLACES_SCHEMA, places)
+        replace_table(con, "session_places", SESSION_PLACES_SCHEMA, places)
         con.execute(SESSIONS_SQL)
         con.execute("DROP TABLE session_places")
     except Exception:

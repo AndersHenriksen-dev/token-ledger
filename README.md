@@ -11,6 +11,18 @@ uv run ledger report --last 30d   # cost per project at API list price
 uv run pytest
 ```
 
+Live telemetry (needs Docker Desktop):
+
+```bash
+docker compose up -d              # the OTel Collector on localhost:4317 and 4318, writing data/raw/otel/
+uv run ledger telemetry-env       # the env block for ~/.claude/settings.json; add --traces for spans (beta)
+uv run ledger load-otel           # rebuild otel_metrics, otel_events and otel_spans from data/raw/otel/
+```
+
+Prompts, responses and tool content are removed three times: Claude Code redacts them unless an `OTEL_LOG_*` flag is
+set, the Collector deletes those attributes and events, and the loader drops them again. `load-otel` says so if it
+ever finds any.
+
 The ledger keeps counts, model and tool names, file paths and program names. It never stores prompt, response or
 tool text, or full command lines.
 
