@@ -4,3 +4,5 @@ host: 127.0.0.1
 port: 8765
 api_key: mock-admin-key
 beta: analytics-usage-cost-2026-08-24
+# An idle connection is closed after this long, so it cannot hold a server thread.
+request_timeout_seconds: 10

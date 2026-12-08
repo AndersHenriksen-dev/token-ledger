@@ -12,6 +12,7 @@ Every request needs `x-api-key` set to the configured placeholder key. Run it wi
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -19,7 +20,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from app.lib.mock_admin.analytics import Body, Endpoint, QueryError, report
+from app.lib.mock_admin.analytics import LIMITS, Body, Endpoint, QueryError, report, timestamp
 from app.lib.mock_admin.company import ApiKey, Company, User, Workspace, load_company
 from app.lib.shared.settings import Strict, config_for
 
@@ -31,11 +32,10 @@ class ServerConfig(Strict):
     port: int
     api_key: str
     beta: str
+    request_timeout_seconds: float
 
 
 CONFIG = config_for(__name__, ServerConfig)
-_DEFAULT_LIST_LIMIT = 20
-_MAX_LIST_LIMIT = 1000
 
 
 class ApiError(Exception):
@@ -49,17 +49,13 @@ class ApiError(Exception):
         self.message = message
 
 
-def _timestamp(moment: datetime) -> str:
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def workspace_body(workspace: Workspace) -> Body:
     """A workspace as the Admin API lists it."""
     return {
         "id": workspace.id,
         "type": "workspace",
         "name": workspace.name,
-        "created_at": _timestamp(workspace.created_at),
+        "created_at": timestamp(workspace.created_at),
         "archived_at": None,
     }
 
@@ -72,7 +68,7 @@ def user_body(user: User) -> Body:
         "email": user.email,
         "name": user.name,
         "role": "developer",
-        "added_at": _timestamp(user.added_at),
+        "added_at": timestamp(user.added_at),
     }
 
 
@@ -83,7 +79,7 @@ def api_key_body(key: ApiKey) -> Body:
         "type": "api_key",
         "name": key.name,
         "workspace_id": key.workspace_id,
-        "created_at": _timestamp(key.created_at),
+        "created_at": timestamp(key.created_at),
         "created_by": {"id": key.created_by, "type": "user"},
         "partial_key_hint": "mock...0000",
         "status": "active",
@@ -93,11 +89,11 @@ def api_key_body(key: ApiKey) -> Body:
 def list_page(items: Sequence[Body], params: dict[str, list[str]]) -> Body:
     """One page of a list endpoint, paged by `limit` and `after_id` like the real Admin API."""
     try:
-        limit = int(params.get("limit", [str(_DEFAULT_LIST_LIMIT)])[0])
+        limit = int(params.get("limit", [str(LIMITS.default_limit)])[0])
     except ValueError as error:
         raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_request_error", "limit: not a whole number") from error
-    if not 1 <= limit <= _MAX_LIST_LIMIT:
-        raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_request_error", f"limit: between 1 and {_MAX_LIST_LIMIT}")
+    if not 1 <= limit <= LIMITS.max_limit:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_request_error", f"limit: between 1 and {LIMITS.max_limit}")
     start = 0
     if "after_id" in params:
         ids = [item["id"] for item in items]
@@ -124,7 +120,7 @@ def budgets_body(company: Company) -> Body:
 
 
 def _check_key(headers: dict[str, str]) -> None:
-    if not hmac.compare_digest(headers.get("x-api-key", ""), CONFIG.api_key):
+    if not hmac.compare_digest(headers.get("x-api-key", "").encode(), CONFIG.api_key.encode()):
         raise ApiError(HTTPStatus.UNAUTHORIZED, "authentication_error", "invalid x-api-key")
 
 
@@ -170,6 +166,8 @@ def make_handler(company: Company) -> type[BaseHTTPRequestHandler]:
     """A request handler bound to one company, so tests can serve their own."""
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = CONFIG.request_timeout_seconds
+
         def do_GET(self) -> None:
             url = urlsplit(self.path)
             headers = {name.lower(): value for name, value in self.headers.items()}
@@ -177,6 +175,12 @@ def make_handler(company: Company) -> type[BaseHTTPRequestHandler]:
                 status, body = HTTPStatus.OK, route(company, url.path, parse_qs(url.query), headers, datetime.now(UTC))
             except ApiError as error:
                 status, body = error.status, {"type": "error", "error": {"type": error.kind, "message": error.message}}
+            except Exception as error:
+                # A bug in the mock still answers in the API's error shape, so the client sees it instead of a reset.
+                status, body = (
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    {"type": "error", "error": {"type": "api_error", "message": repr(error)}},
+                )
             payload = json.dumps(body).encode()
             self.send_response(status)
             self.send_header("content-type", "application/json")
@@ -191,7 +195,13 @@ def make_handler(company: Company) -> type[BaseHTTPRequestHandler]:
 
 
 def serve(company: Company, host: str, port: int) -> ThreadingHTTPServer:
-    """A server for the company, bound but not yet running. Port 0 picks a free port."""
+    """A server for the company, bound but not yet running. Port 0 picks a free port.
+
+    Raises:
+        ValueError: If the host is not a loopback address: the mock has a public placeholder key.
+    """
+    if not ipaddress.ip_address(host).is_loopback:
+        raise ValueError(f"The mock only listens on loopback addresses, not {host}")
     return ThreadingHTTPServer((host, port), make_handler(company))
 
 

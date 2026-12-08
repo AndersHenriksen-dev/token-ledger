@@ -165,7 +165,10 @@ def check_window(query: AnalyticsQuery, now: datetime) -> Window:
         raise QueryError(f"the range may span at most {limit_text}")
     bucket = _BUCKETS[query.time_bucket_width] if query.time_bucket_width else None
     step = bucket or _BUCKETS["1h"]
-    return Window(_floor(query.starting_at, step), _floor(end, step), bucket)
+    window = Window(_floor(query.starting_at, step), _floor(end, step), bucket)
+    if window.end <= window.start:
+        raise QueryError(f"the range is empty once rounded down to whole {query.time_bucket_width or '1h'} buckets")
+    return window
 
 
 def check_grouping(query: AnalyticsQuery, endpoint: Endpoint) -> None:
@@ -343,7 +346,10 @@ def _cost(cents: float, requests: int | None) -> Body:
 
 
 def _cost_rows(base: Body, query: AnalyticsQuery, totals: Totals) -> list[Body]:
-    """One row per group, or one per cost type or token type when the query splits by them."""
+    """One row per group, or one per cost type or token type when the query splits by them.
+
+    The real API's `limit` counts groups and not these split rows, so a page can hold up to five times `limit` rows.
+    """
     if "token_type" in query.group_by:
         return [
             base
@@ -364,10 +370,11 @@ def _data_refreshed_at(company: Company) -> str | None:
     """The mock's data is complete up to the end of its last hour of usage."""
     if not company.records:
         return None
-    return _timestamp(max(record.hour for record in company.records) + timedelta(hours=1))
+    return timestamp(max(record.hour for record in company.records) + timedelta(hours=1))
 
 
-def _timestamp(moment: datetime) -> str:
+def timestamp(moment: datetime) -> str:
+    """A UTC time as the API writes it: `2026-09-01T00:00:00Z`."""
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -387,8 +394,8 @@ def report(company: Company, params: dict[str, list[str]], endpoint: Endpoint, n
     for start, values, totals in page:
         end = start + window.bucket if window.bucket else window.end
         base: Body = {
-            "starting_at": _timestamp(start),
-            "ending_at": _timestamp(end),
+            "starting_at": timestamp(start),
+            "ending_at": timestamp(end),
             "group": _group(query, values, company, endpoint),
         }
         data += [base | {"usage": _usage(totals)}] if endpoint == "usage" else _cost_rows(base, query, totals)

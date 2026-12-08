@@ -52,5 +52,14 @@ class TestCompany:
         }
         assert over == {("Data Science", "2026-09"), ("Growth", "2026-11")}
 
+    def test_prompts_stay_under_every_long_context_threshold(self) -> None:
+        config = config_for("app.lib.mock_admin.company", CompanyConfig)
+        thresholds = [p.long_context.above_tokens for p in PRICES.models.values() if p.long_context is not None]
+        for ranges in config.tokens_per_request.values():
+            prompt = (
+                ranges.uncached_input[1] + ranges.cache_read[1] + ranges.cache_write_5m[1] + ranges.cache_write_1h[1]
+            )
+            assert prompt <= min(thresholds)
+
     def test_no_real_looking_emails(self, company: Company) -> None:
         assert all(u.email.endswith("@example.com") for u in company.users)

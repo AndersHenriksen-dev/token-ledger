@@ -11,11 +11,12 @@ work_end_hour: 17
 # active hour makes this many requests per model the user picks that hour.
 active_hours_per_day: [2, 6]
 requests_per_active_hour: [10, 60]
-# Per request token counts, drawn uniformly from each inclusive range, by product.
+# Per request token counts, drawn uniformly from each inclusive range, by product. A prompt stays
+# under 100,000 tokens, so no long-context rate applies (the mock prices standard rates only).
 tokens_per_request:
   claude_code:
     uncached_input: [500, 4000]
-    cache_read: [20000, 90000]
+    cache_read: [20000, 80000]
     cache_write_5m: [1000, 8000]
     cache_write_1h: [0, 0]
     output: [200, 2500]
@@ -51,7 +52,7 @@ teams:
     api_requests_per_hour: [0, 10]
 # Planted anomalies for the company view to find: a team's requests are multiplied over a window.
 # Budgets are set so only these two spikes take a team over budget (Data Science in September,
-# Growth in November). Normal months cost 300 to 1,650 USD per team.
+# Growth in November). Normal months cost 300 to 1,700 USD per team.
 spikes:
   - {team: Data Science, first_day: 2026-09-14, days: 5, multiplier: 4.0}
   - {team: Growth, first_day: 2026-11-02, days: 10, multiplier: 3.0}

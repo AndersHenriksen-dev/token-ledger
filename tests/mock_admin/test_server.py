@@ -39,6 +39,14 @@ class TestServer:
         status, body = _get(f"{base_url}/v1/organizations/users", {"x-api-key": "wrong"})
         assert status == 401 and body["error"] == {"type": "authentication_error", "message": "invalid x-api-key"}
 
+    def test_non_ascii_key_is_401_not_a_dropped_connection(self, base_url: str) -> None:
+        status, _ = _get(f"{base_url}/v1/organizations/users", {"x-api-key": "n\u00f8gle"})
+        assert status == 401
+
+    def test_refuses_to_listen_beyond_loopback(self, company: Company) -> None:
+        with pytest.raises(ValueError, match="loopback"):
+            serve(company, "0.0.0.0", 0)
+
     def test_users_page_with_after_id(self, base_url: str) -> None:
         _, first = _get(f"{base_url}/v1/organizations/users?limit=10", HEADERS)
         _, rest = _get(f"{base_url}/v1/organizations/users?limit=10&after_id={first['last_id']}", HEADERS)

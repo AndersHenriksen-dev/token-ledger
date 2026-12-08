@@ -103,6 +103,7 @@ class TestRejects:
             (_query(limit=["1001"]), "limit"),
             (_query(page=["page_nonsense"]), "page"),
             (_query(agent_ids=["agent_1"]), "agent_ids"),
+            ({"starting_at": ["2026-09-01T10:10:00Z"], "ending_at": ["2026-09-01T10:50:00Z"]}, "empty"),
         ],
     )
     def test_bad_query(self, company: Company, params: dict[str, list[str]], message: str) -> None:
