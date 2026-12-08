@@ -1,0 +1,58 @@
+# The synthetic company the mock Admin API serves. Every value here is invented.
+# Same seed, same company: ids, users and every token count come out identical on each run.
+seed: 20261208
+organization_name: Fjord Analytics (synthetic)
+first_day: 2026-06-01
+days: 183
+# Claude Code users work weekdays only, in UTC hours [work_start_hour, work_end_hour).
+work_start_hour: 7
+work_end_hour: 17
+# Claude Code: each working day a user is active for this many hours (inclusive range), each
+# active hour makes this many requests per model the user picks that hour.
+active_hours_per_day: [2, 6]
+requests_per_active_hour: [10, 60]
+# Per request token counts, drawn uniformly from each inclusive range, by product. A prompt stays
+# under 100,000 tokens, so no long-context rate applies (the mock prices standard rates only).
+tokens_per_request:
+  claude_code:
+    uncached_input: [500, 4000]
+    cache_read: [20000, 80000]
+    cache_write_5m: [1000, 8000]
+    cache_write_1h: [0, 0]
+    output: [200, 2500]
+  messages_api:
+    uncached_input: [300, 3000]
+    cache_read: [0, 6000]
+    cache_write_5m: [0, 0]
+    cache_write_1h: [0, 1500]
+    output: [100, 900]
+# A team has its users and one production API key in a workspace of the same name. The key runs
+# messages_api traffic around the clock at api_requests_per_hour (inclusive range).
+# monthly_budget_usd is the team's budget for the company view; the real API has no budgets.
+teams:
+  - name: Platform
+    users: 6
+    monthly_budget_usd: 1800
+    models: {claude-opus-5-5: 2, claude-sonnet-5-5: 5, claude-haiku-5-5: 1}
+    api_requests_per_hour: [20, 80]
+  - name: Data Science
+    users: 4
+    monthly_budget_usd: 1500
+    models: {claude-opus-5-5: 4, claude-sonnet-5-5: 2}
+    api_requests_per_hour: [5, 30]
+  - name: Customer Support
+    users: 3
+    monthly_budget_usd: 1000
+    models: {claude-sonnet-5-5: 3, claude-haiku-5-5: 5}
+    api_requests_per_hour: [100, 300]
+  - name: Growth
+    users: 3
+    monthly_budget_usd: 450
+    models: {claude-sonnet-5-5: 4, claude-haiku-5-5: 1}
+    api_requests_per_hour: [0, 10]
+# Planted anomalies for the company view to find: a team's requests are multiplied over a window.
+# Budgets are set so only these two spikes take a team over budget (Data Science in September,
+# Growth in November). Normal months cost 300 to 1,700 USD per team.
+spikes:
+  - {team: Data Science, first_day: 2026-09-14, days: 5, multiplier: 4.0}
+  - {team: Growth, first_day: 2026-11-02, days: 10, multiplier: 3.0}
