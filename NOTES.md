@@ -25,7 +25,8 @@ One line each: what I chose, and the reason. Include the options I chose against
 - Traces (beta) on from milestone 2.
 - Unit of work is a PR; quality signal is merged plus CI passed.
 - Admin API: a mock with a synthetic company plus a small real Console spend, since my subscription use never shows there.
-- Budget alerts as Windows notifications plus a line in the weekly report. Start at $40/day, $200/week API-equivalent, $150 per milestone for building this, $10/month real Console spend; reset daily and weekly to median week minus 10% after the backfill baseline.
+- Real out-of-pocket cost capped at $10 (API credits for the Admin API test only); everything else is free or on Max.
+- Budget alerts optional, amounts set from the milestone 1 baseline.
 - Public findings as percentages only, never raw dollars.
 
 ## Data I do not trust

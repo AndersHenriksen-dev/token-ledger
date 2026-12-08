@@ -134,18 +134,8 @@ and spread) and merge plus CI rate. The write-up states the sample size and says
   reason; cache-hit ratio over time; waste by type; tokens by model.
 - **Weekly report:** a Markdown file in `outputs/`: what the week cost, the 3 biggest wastes with session links, and
   one concrete fix.
-- **Budget alerts:** budgets live in config. Passing one shows a Windows notification and adds a line to the weekly
-  report. Amounts are API-equivalent estimated cost, since my subscription has no per-token bill:
-
-  | Budget | Amount | Notes |
-  |---|---|---|
-  | Daily, all projects | $40 | Warn at 80% |
-  | Weekly, all projects | $200 | Warn at 80% |
-  | Building Token Ledger itself | $150 per milestone | The project eats its own cooking |
-  | Real Console API spend | $10 per month | Hard spend limit set in the Console, milestone 5 only |
-
-  After milestone 1 gives a baseline, the daily and weekly amounts are reset to my median week minus 10%, so they
-  push toward less waste instead of just recording it.
+- **Budget alerts:** an optional daily and weekly limit in config, in API-equivalent estimated cost. Passing one shows
+  a Windows notification and adds a line to the weekly report. Amounts are set from the milestone 1 baseline.
 - **Company view (milestone 5):** spend per team and user, budget vs actual, and the gap between OTel and Admin API
   numbers with the reason.
 
@@ -161,6 +151,20 @@ and spread) and merge plus CI rate. The write-up states the sample size and says
 
 **Security:** no secrets in git. The Admin API key lives in `.env` (git-ignored). The Collector listens on localhost
 only. The secret scan in CI and pre-commit stays on.
+
+**Real cost of the project** (money paid on top of my Claude Max plan):
+
+| Item | Cost |
+|---|---|
+| Claude Code work building and running it | $0, covered by Max |
+| OTel Collector, DuckDB, Grafana OSS, Docker Desktop (personal use), Python, uv | $0 |
+| GitHub public repo and Actions minutes | $0, Actions is free on public repos |
+| Hosting, domain | $0, nothing is hosted |
+| Anthropic API credits for the real Admin API test (milestone 5) | About $5 one-time prepaid; $0 if Max API credits cover it or I use the mock only |
+| **Total** | **$0 to $10** |
+
+Guards: a $10 spend limit and no auto-reload in the Console; any LLM judge runs through Claude Code on Max, not the
+API; no paid extra usage on the Max plan.
 
 **Definition of done, milestone 1:**
 
