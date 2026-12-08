@@ -9,9 +9,13 @@ authors = [{ name = "Anders Henriksen", email = "anhenr.dev@gmail.com" }]
 # Pydantic and PyYAML are here, not added later, because `lib/shared/settings.py` reads every
 # config file through them. Anything the task itself needs is added during the work with `uv add`.
 dependencies = [
+    "duckdb>=2.0.1",
     "pydantic>=2.9",
     "pyyaml>=6.0",
 ]
+
+[project.scripts]
+ledger = "app.lib.ledger.cli:main"
 
 [dependency-groups]
 dev = [

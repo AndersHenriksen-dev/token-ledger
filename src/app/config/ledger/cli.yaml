@@ -1,0 +1,4 @@
+# Where the backfill reads transcripts and where the ledger lives.
+source_dir: ~/.claude/projects
+db_name: ledger.duckdb
+default_window: 30d

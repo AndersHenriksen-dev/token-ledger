@@ -14,6 +14,12 @@ Show where my Claude Code tokens and money go, what was wasted, and whether a ru
 
 One line each: what I am taking to be true, and why nothing in the input settles it.
 
+- Transcript format is Claude Code's own and undocumented; the parser reads only the fields it needs and ignores the rest, so a new Claude Code version adds fields without breaking the backfill.
+- An API response is identified by its message id. Claude Code writes one line per content block with the same id, and early lines can carry partial output counts, so I take the largest count per id.
+- A resumed or forked session copies earlier lines into a new file. I count each message id once, owned by the first file in sorted order.
+- Cache writes with no 5m/1h split (older transcripts) are priced as 5-minute writes, the default TTL.
+- Project is the last folder of the session's working directory. Two repos with the same folder name merge.
+
 ## Decisions
 
 One line each: what I chose, and the reason. Include the options I chose against where that is the interesting part.
@@ -28,6 +34,10 @@ One line each: what I chose, and the reason. Include the options I chose against
 - Real out-of-pocket cost is $0: the Admin API test uses the monthly API credits that come with Max, with no purchased credits or auto-reload.
 - Budget alerts optional, amounts set from the milestone 1 baseline.
 - Public findings as percentages only, never raw dollars.
+- Milestone 1 rebuilds every table on each backfill: simple, idempotent, and fast enough for one person's history.
+- Prices live in `config/ledger/prices.yaml`, matched by longest model-id prefix. An unknown model gets no cost and is reported as unpriced, never guessed.
+- Shell commands keep only the program name (`cd x && uv run pytest` is `pytest`); `VAR=value` prefixes are dropped and odd names become `other`, so no argument or secret is stored.
+- Sensitive columns: `transcript_tool_calls.file_path` and `sessions.cwd` hold local paths, including my user name. They stay in git-ignored `data/`.
 
 ## Data I do not trust
 
@@ -39,6 +49,11 @@ From the `data-intake-check` skill, plus anything else noticed while building. O
 - The assumption that is now baked in, if there is one.
 
 Problems that can change an answer go first.
+
+- Real transcripts not profiled yet. The build used a synthetic fixture (`tests/fixtures/transcripts`), because `~/.claude` is not reachable from the cloud session. Still open: run `uv run ledger backfill` on my PC, check the skipped-line counts it prints, and check one session by hand.
+- Long-context surcharges are only in the price table for Sonnet 4/4.5 (above 200K) and Haiku 5.5 (above 100K). Other models with a long-context rate are under-costed for prompts above the threshold. Find them: `transcript_messages` where input plus cache tokens is above 200,000.
+- Haiku 5.5 cache read and write rates are taken as 0.1x, 1.25x and 2x input; the docs I checked give only input and output.
+- Fast mode is priced as 2x for Opus 5.5, Opus 5 and Fable 5.2, read from `usage.speed`. If older transcripts lack that field, fast calls are costed at standard rates.
 
 ## Next day
 
