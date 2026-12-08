@@ -18,6 +18,8 @@ One line each: what I am taking to be true, and why nothing in the input settles
 - An API response is identified by its message id. Claude Code writes one line per content block with the same id, and early lines can carry partial output counts, so I take the largest count per id.
 - A resumed or forked session copies earlier lines into a new file. I count each message id once, owned by the first file in sorted order.
 - Cache writes with no 5m/1h split (older transcripts) are priced as 5-minute writes, the default TTL.
+- Claude Code sends metric points as delta by default, and `ledger telemetry-env` sets delta explicitly, so cost points can be summed. `load-otel` warns when it sees cumulative points.
+- Claude Code sends most event numbers as strings; typed columns use `TRY_CAST`, so a value that does not parse is NULL rather than a failed load.
 - Project is the last folder of the session's working directory. Two repos with the same folder name merge.
 
 ## Decisions
@@ -41,6 +43,13 @@ One line each: what I chose, and the reason. Include the options I chose against
 - The mock mirrors the analytics `usage` and `cost` endpoints (beta `analytics-usage-cost-2026-08-24`) plus `workspaces`, `users`, `api_keys` and `me`. Team budgets come from `/mock/budgets`, a mock-only path, because the real API has no team budgets.
 - Mock costs use `config/ledger/prices.yaml`, so mock and transcript costs share one price table. No discounts: `amount` equals `list_amount`.
 - Two planted spikes (Data Science in September, Growth in November) are the only months over budget, so budget alerts have a known answer.
+- Collector: otelcol-contrib 0.166.0 (pinned) in Docker Compose, ports published on 127.0.0.1 only, file exporter writing one JSONL file per signal to `data/raw/otel/`.
+- Redaction in three layers: Claude Code's own defaults, the Collector's `attributes/redact` and `filter/content` processors, and the loader's `redacted_keys` and `dropped_events`. A test keeps the Collector and loader lists equal. The Collector only deletes top-level keys; the loader also scrubs them inside nested array and map values. `error` is dropped too, though `api_error` messages are usually harmless: `error_type` and `status_code` stay, and they are enough for the error-loop rule.
+- `user.email` and `host.name` are deleted in the Collector; `user.id` (anonymous) and `organization.id` stay.
+- OTel tables keep every non-redacted attribute as JSON and pull typed columns out in SQL, so a new Claude Code attribute is kept without a code change.
+- `load-otel` rebuilds the three `otel_*` tables from all files each run, like the backfill. It never touches the transcript tables.
+- Traces stay opt-in (`ledger telemetry-env --traces`): spans are a Claude Code beta. Span events are never read, since `tool.output` lives there.
+- The repo and version attributes are turned on (`OTEL_METRICS_INCLUDE_REPOSITORY`, `OTEL_METRICS_INCLUDE_VERSION`) so cost splits per repo without the path heuristic.
 - Sensitive columns: `transcript_tool_calls.file_path` and `sessions.cwd` hold local paths, including my user name. They stay in git-ignored `data/`.
 
 ## Data I do not trust
@@ -55,6 +64,8 @@ From the `data-intake-check` skill, plus anything else noticed while building. O
 Problems that can change an answer go first.
 
 - Real transcripts not profiled yet. The build used a synthetic fixture (`tests/fixtures/transcripts`), because `~/.claude` is not reachable from the cloud session. Still open: run `uv run ledger backfill` on my PC, check the skipped-line counts it prints, and check one session by hand.
+- No real telemetry profiled yet. The fixture `tests/fixtures/otel` was written by the real Collector from synthetic Claude Code-shaped exports; field names follow the monitoring docs (December 2026), not captured traffic. Still open: turn telemetry on, run one session, run `data-intake-check` on `data/raw/otel/`, and confirm no prompt or tool text arrives.
+- OTel cost and transcript cost are not reconciled yet. Both will cover the same sessions once telemetry is on; check `otel_events` cost per `session_id` against `sessions.cost_usd`.
 - Long-context surcharges are only in the price table for Sonnet 4/4.5 (above 200K) and Haiku 5.5 (above 100K). Other models with a long-context rate are under-costed for prompts above the threshold. Find them: `transcript_messages` where input plus cache tokens is above 200,000.
 - Haiku 5.5 cache read and write rates are taken as 0.1x, 1.25x and 2x input; the docs I checked give only input and output.
 - Fast mode is priced as 2x for Opus 5.5, Opus 5 and Fable 5.2, read from `usage.speed`. If older transcripts lack that field, fast calls are costed at standard rates.

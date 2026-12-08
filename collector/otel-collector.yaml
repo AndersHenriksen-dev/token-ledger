@@ -1,0 +1,78 @@
+# OpenTelemetry Collector for Token Ledger: Claude Code sends OTLP here, and every signal is
+# written as JSON lines under data/raw/otel/, which `uv run ledger load-otel` reads into DuckDB.
+#
+# Content is redacted twice: Claude Code keeps prompts, responses and tool content out unless an
+# OTEL_LOG_* flag is set, and the processors below drop those attributes again in case one is.
+# The loader drops the same keys a third time; a test keeps the two lists in step.
+
+receivers:
+  otlp:
+    protocols:
+      # 0.0.0.0 inside the container only. compose.yaml publishes both ports on 127.0.0.1.
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Content-bearing attributes, and the two that name me or my machine.
+  attributes/redact:
+    actions:
+      - {key: prompt, action: delete}
+      - {key: prompt_text, action: delete}
+      - {key: user_prompt, action: delete}
+      - {key: response, action: delete}
+      - {key: response.model_output, action: delete}
+      - {key: new_context, action: delete}
+      - {key: system_reminders, action: delete}
+      - {key: system_prompt_preview, action: delete}
+      - {key: user_system_prompt, action: delete}
+      - {key: tool_parameters, action: delete}
+      - {key: tool_input, action: delete}
+      - {key: full_command, action: delete}
+      - {key: bash_command, action: delete}
+      - {key: hook_definitions, action: delete}
+      - {key: body, action: delete}
+      - {key: error, action: delete}
+      - {key: user.email, action: delete}
+      - {key: host.name, action: delete}
+  resource/redact:
+    attributes:
+      - {key: user.email, action: delete}
+      - {key: host.name, action: delete}
+  # Whole records that only exist to carry content: raw API bodies, the system prompt, tool output.
+  filter/content:
+    error_mode: ignore
+    logs:
+      log_record:
+        - attributes["event.name"] == "api_request_body"
+        - attributes["event.name"] == "api_response_body"
+        - attributes["event.name"] == "system_prompt"
+    traces:
+      spanevent:
+        - name == "tool.output"
+  batch: {}
+
+exporters:
+  file/metrics:
+    path: /otel/metrics.jsonl
+  file/logs:
+    path: /otel/logs.jsonl
+  file/traces:
+    path: /otel/traces.jsonl
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [attributes/redact, resource/redact, batch]
+      exporters: [file/metrics]
+    logs:
+      receivers: [otlp]
+      processors: [filter/content, attributes/redact, resource/redact, batch]
+      exporters: [file/logs]
+    # Spans only arrive when Claude Code runs with the traces flags (`ledger telemetry-env --traces`).
+    traces:
+      receivers: [otlp]
+      processors: [filter/content, attributes/redact, resource/redact, batch]
+      exporters: [file/traces]

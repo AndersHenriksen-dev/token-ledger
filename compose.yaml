@@ -1,0 +1,16 @@
+# The live telemetry stack: `docker compose up -d`, then point Claude Code at it with the block
+# `uv run ledger telemetry-env` prints.
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    restart: unless-stopped
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./collector/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+      - ./data/raw/otel:/otel
+    ports:
+      # Localhost only: nothing outside this PC can send to or read from the collector.
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
