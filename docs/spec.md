@@ -47,7 +47,7 @@ Times assume heavily AI-assisted work and will likely come in shorter.
 | Source | What it gives | Used from |
 |---|---|---|
 | Claude Code OpenTelemetry | Live metrics, events and traces for every local session | Milestone 2 |
-| Local transcripts (`~/.claude/projects/**/*.jsonl`) | History from before telemetry, files read, commands run, token counts per message | Milestone 1 |
+| Local transcripts (`~/.claude/projects/**/*.jsonl`) | History from before telemetry, files read, command types (first word, such as `pytest`), token counts per message | Milestone 1 |
 | GitHub API (`gh`) | PRs, merge state and CI result, to link cost to outcome | Milestone 4 |
 | Mock Admin API | Synthetic company: teams, users, API keys, budgets, months of usage and cost | Milestone 5 |
 | Real Admin API (Console org) | Usage and cost for a small real API spend | Milestone 5 |
@@ -93,7 +93,8 @@ Admin API (mock or real) ──────────────────�
 ```
 
 - **Collector:** the OpenTelemetry Collector (contrib) in Docker Compose, OTLP receiver on `localhost:4317`, file
-  exporter writing JSONL per signal. Files are the raw record; DuckDB is rebuilt from them.
+  exporter writing JSONL per signal. Only the Collector writes there; the code treats it as read-only input and
+  rebuilds DuckDB from it.
 - **Storage:** one DuckDB file. Tables: `otel_metrics`, `otel_events`, `otel_spans`, `transcript_messages`,
   `transcript_tool_calls`, `sessions`, `prs`, `admin_usage`, `admin_cost`, `prices`. Views on top for dashboards.
 - **Loaders:** idempotent. Running one twice gives the same tables.
@@ -120,7 +121,7 @@ events. Sessions with no PR are reported per session.
 | Huge tool output | A tool result over 20 KB |
 | Low cache hit | Cache read share of input under 50% for a session over 10 requests |
 | Error loop | 5 or more turns in a row with a failing tool result of the same type |
-| Expensive model for small work | Opus used for a subagent with under N output tokens |
+| Expensive model for small work | Opus used for a subagent with under 2,000 output tokens (`min_opus_output_tokens`) |
 
 Each hit gets an estimated wasted cost. An LLM judge is only added where a rule cannot decide, and `NOTES.md` will say
 which part needs judgement and why.
@@ -145,7 +146,10 @@ and spread) and merge plus CI rate. The write-up states the sample size and says
 
 - Prompt, response and tool content stay redacted: `OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`,
   `OTEL_LOG_TOOL_CONTENT` and `OTEL_LOG_RAW_API_BODIES` stay unset.
-- The transcript loader keeps counts, file paths, tool names and sizes only. It never stores message text.
+- The transcript loader keeps counts, file paths, tool names, command types and sizes only. It never stores message
+  text or full command lines.
+- Traces carry no tool content unless `OTEL_LOG_TOOL_CONTENT=1`, which stays unset. Milestone 2 starts with a
+  `data-intake-check` on the first spans to confirm no prompt or tool text arrives.
 - All real data lives in `data/` and `outputs/`, which are git-ignored. Nothing leaves my PC.
 - The repo is public. It holds code, synthetic sample data and findings as percentages, never my raw dollar numbers.
 
