@@ -108,6 +108,7 @@ class TestNotify:
         monkeypatch.setattr(budget.subprocess, "run", run)
         assert budget.show_toast("Title", "Body; rm -rf", APP) is True
         assert "Body" not in " ".join(seen["command"])  # type: ignore[arg-type]
+        assert str(seen["command"][0]).endswith("powershell.exe")  # type: ignore[index]
         assert seen["env"]["LEDGER_TOAST_BODY"] == "Body; rm -rf"  # type: ignore[index]
 
 
@@ -130,3 +131,13 @@ class TestConfig:
         assert format_status(config(), [], []) == "Within budget."
         breach = Breach("week", "2026-W50", 4.0, 3.0)
         assert format_status(config(), [breach], [breach]).endswith("Notified 1 new.")
+
+
+class TestToastFailures:
+    def test_a_missing_powershell_is_not_a_crash(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        def run(*_: object, **__: object) -> None:
+            raise FileNotFoundError
+
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr(budget.subprocess, "run", run)
+        assert budget.show_toast("t", "b", APP) is False

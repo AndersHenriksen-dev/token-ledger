@@ -52,6 +52,9 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:LEDGER_TOAST_APP).Show($toast)
 """
 
+_POWERSHELL = ("System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+_TOAST_TIMEOUT_SECONDS = 30
+
 SPEND_SQL = "SELECT coalesce(sum(cost_usd), 0) FROM transcript_messages WHERE ts >= $start AND ts < $end"
 
 
@@ -113,8 +116,14 @@ def show_toast(title: str, body: str, app_id: str) -> bool:
     if sys.platform != "win32":
         return False
     env = os.environ | {"LEDGER_TOAST_TITLE": title, "LEDGER_TOAST_BODY": body, "LEDGER_TOAST_APP": app_id}
-    command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _TOAST_SCRIPT]
-    return subprocess.run(command, env=env, check=False, capture_output=True).returncode == 0
+    # The full path, so a powershell.exe in the current folder is never the one that runs.
+    shell = Path(os.environ.get("SYSTEMROOT", r"C:\Windows"), *_POWERSHELL)
+    command = [str(shell), "-NoProfile", "-NonInteractive", "-Command", _TOAST_SCRIPT]
+    try:
+        done = subprocess.run(command, env=env, check=False, capture_output=True, timeout=_TOAST_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0
 
 
 Notifier = Callable[[str, str, str], bool]
@@ -137,7 +146,9 @@ def notify_new(breaches: list[Breach], state: Path, app_id: str, notifier: Notif
     shown = [b for b in breaches if b.key not in seen and notifier("Claude Code budget", b.describe(), app_id)]
     if shown:
         state.parent.mkdir(parents=True, exist_ok=True)
-        state.write_text(json.dumps(sorted(seen | {b.key for b in shown})), encoding="utf-8")
+        partial = state.with_suffix(".tmp")
+        partial.write_text(json.dumps(sorted(seen | {b.key for b in shown})), encoding="utf-8")
+        os.replace(partial, state)
     return shown
 
 

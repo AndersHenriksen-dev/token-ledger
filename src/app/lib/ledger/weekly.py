@@ -113,7 +113,10 @@ def _wastes(hits: list[WasteHit], projects: dict[str, str], week_cost: float) ->
     if not hits:
         return ["No rule fired this week."]
     total = sum(hit.wasted_usd for hit in hits)
-    lines = [f"Estimated waste: ${total:,.2f}, {_share(total / week_cost if week_cost else None)} of the week's cost."]
+    share = _share(total / week_cost if week_cost else None)
+    lines = [
+        f"Estimated waste: ${total:,.2f}, {share} of the week's cost. Rules can overlap, so this is an upper bound."
+    ]
     lines += ["", "| Rule | Hits | Wasted |", "|---|---:|---:|"]
     for rule, name in RULE_NAMES.items():
         of_rule = [hit for hit in hits if hit.rule == rule]

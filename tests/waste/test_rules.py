@@ -140,6 +140,11 @@ class TestRules:
         ]
         assert "error_loop" not in {hit.rule for hit in find_waste(ledger(transcripts))}
 
+    def test_fast_subagent_calls_are_left_out(self) -> None:
+        transcripts = planted()
+        transcripts.api_calls = [replace(c, speed="fast") if c.is_sidechain else c for c in transcripts.api_calls]
+        assert "expensive_subagent" not in {hit.rule for hit in find_waste(ledger(transcripts))}
+
     def test_an_unpriced_model_gives_hits_with_no_cost(self) -> None:
         transcripts = planted()
         transcripts.api_calls = [replace(c, model="claude-future-9") for c in transcripts.api_calls]

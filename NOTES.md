@@ -63,6 +63,7 @@ One line each: what I chose, and the reason. Include the options I chose against
 - Budget amounts are personal dollars and the repo is public, so they live in a git-ignored `budget.local.yaml`; the tracked file has the limits off.
 - Budget alerts use a Windows toast through Windows PowerShell 5.1 with PowerShell's own app id, so nothing is installed or registered. Each breach notifies once (state in `data/processed/budget_alerts.json`); a failed toast tries again next run.
 - The weekly report runs the rules live instead of reading `waste_hits`, so it works on a ledger built before the table existed.
+- `waste_hits.detail` holds file base names (never full paths) and program names; it is exported for Grafana like `sessions.project`.
 - Sensitive columns: `transcript_tool_calls.file_path` and `sessions.cwd` hold local paths, including my user name. They stay in git-ignored `data/`.
 
 ## Data I do not trust
@@ -85,6 +86,7 @@ Problems that can change an answer go first.
 - Fast mode is priced as 2x for Opus 5.5, Opus 5 and Fable 5.2, read from `usage.speed`. If older transcripts lack that field, fast calls are costed at standard rates.
 
 - Waste estimates are rough by design. Test re-runs cannot tell a full suite from one test: the ledger keeps only the program name. A compact earlier than 50 calls makes tool output costs too high. Check: compare `waste_hits` for one real session against the transcript by hand.
+- Rules can overlap: one large repeated read counts in repeated read and huge output. The weekly total is an upper bound and says so. An error loop costs a message once per tool, so parallel failing calls of two tools in one message count twice. Tool output is priced at the 5 minute cache write rate, low when the session uses 1 hour caching.
 - Waste hits are dated by their first occurrence, so a session that spans midnight on Sunday lands in the week it started.
 
 - The mock's response shapes come from the Usage and Cost API docs (December 2026). Details the docs do not show are guesses: the `api_actor` object (`api_key_id`, `name`), the list envelope and key fields for `users` and `api_keys`, and whether empty buckets are returned (the mock leaves them out). Check against one real response in milestone 5.

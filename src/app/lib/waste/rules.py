@@ -208,6 +208,7 @@ FROM runs
 JOIN run_cost USING (session_id, context_id, tool_name, island)
 """
 
+# Fast mode calls are left out: their cost carries a multiplier the cheaper model's rates do not.
 _EXPENSIVE_SUBAGENT_SQL = """
 cheaper AS (SELECT * FROM prices WHERE model_prefix = $cheaper_price_key),
 agents AS (
@@ -220,7 +221,7 @@ agents AS (
             AS cheaper_usd
     FROM transcript_messages m
     CROSS JOIN cheaper c
-    WHERE m.is_sidechain AND starts_with(m.price_key, $model_prefix)
+    WHERE m.is_sidechain AND starts_with(m.price_key, $model_prefix) AND coalesce(m.speed, '') <> 'fast'
     GROUP BY m.session_id, coalesce(m.agent_id, '')
 )
 SELECT 'expensive_subagent', session_id, ts, calls, model, greatest(cost_usd - cheaper_usd, 0)

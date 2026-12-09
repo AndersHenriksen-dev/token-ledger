@@ -196,5 +196,5 @@ def main(argv: list[str] | None = None) -> None:
     else:
         try:
             print(_read_command(args, datetime.now(UTC).replace(tzinfo=None)))
-        except ValueError as error:
+        except (ValueError, duckdb.Error) as error:
             raise SystemExit(str(error)) from error
