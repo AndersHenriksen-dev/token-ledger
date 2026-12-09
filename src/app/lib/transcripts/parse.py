@@ -28,6 +28,8 @@ class ParseConfig(Strict):
     skipped_programs: list[str]
     max_program_length: int
     max_program_digits: int
+    image_bytes: int
+    worktree_dirs: list[str]
 
 
 CONFIG = config_for(__name__, ParseConfig)
@@ -182,11 +184,17 @@ def _utc(moment: datetime) -> datetime:
 def project_name(cwd: str | None, folder_name: str) -> str:
     """The last folder of the working directory, or the transcript folder's name when there is none.
 
+    A subagent's worktree under `.claude/worktrees/` belongs to the repo that holds it.
+
     Windows paths are read as Windows paths on any machine, so the tests and a Linux run agree.
     """
     if not cwd:
         return folder_name
     path = PureWindowsPath(cwd) if "\\" in cwd or ":" in cwd[:3] else PurePosixPath(cwd)
+    parts, marker = list(path.parts), CONFIG.worktree_dirs
+    for index in range(1, len(parts) - len(marker) + 1):
+        if parts[index : index + len(marker)] == marker and parts[index - 1] != path.anchor:
+            return parts[index - 1]
     return path.name or folder_name
 
 
@@ -236,11 +244,27 @@ def _file_path(tool_input: dict[str, Any]) -> str | None:
     return None
 
 
+def _without_images(value: object) -> tuple[object, int]:
+    """The value with every image block, at any depth, replaced by null, and how many there were."""
+    if isinstance(value, dict):
+        if value.get("type") == "image":
+            return None, 1
+        pairs = [(key, _without_images(item)) for key, item in value.items()]
+        return {key: item for key, (item, _) in pairs}, sum(count for _, (_, count) in pairs)
+    if isinstance(value, list):
+        items = [_without_images(item) for item in value]
+        return [item for item, _ in items], sum(count for _, count in items)
+    return value, 0
+
+
 def _size_in_bytes(value: object) -> int:
+    """Size as the model sees it: text and JSON by their UTF-8 bytes, each image as `image_bytes`."""
     if value is None:
         return 0
-    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-    return len(text.encode("utf-8"))
+    if isinstance(value, str):
+        return len(value.encode("utf-8"))
+    stripped, images = _without_images(value)
+    return len(json.dumps(stripped, ensure_ascii=False).encode("utf-8")) + images * CONFIG.image_bytes
 
 
 def _cache_split(raw: object) -> CacheCreation | None:

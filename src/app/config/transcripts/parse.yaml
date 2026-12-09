@@ -11,3 +11,10 @@ skipped_programs: [cd, set, export]
 # characters, is stored as "other", because a long or digit-heavy token is more likely a key.
 max_program_length: 24
 max_program_digits: 3
+# An image in a tool result is stored as base64 text, but the model sees it as image tokens, about
+# 1,600 for a typical screenshot. It is counted as this many bytes (1,600 tokens at 4 bytes each),
+# so a screenshot does not look like 20,000 tokens of text.
+image_bytes: 6400
+# A subagent with worktree isolation runs in <repo>/.claude/worktrees/<agent>. The project is the
+# folder before these two.
+worktree_dirs: [.claude, worktrees]

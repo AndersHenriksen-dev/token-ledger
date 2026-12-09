@@ -65,6 +65,8 @@ One line each: what I chose, and the reason. Include the options I chose against
 - Budget amounts are personal dollars and the repo is public, so they live in a git-ignored `budget.local.yaml`; the tracked file has the limits off.
 - Budget alerts use a Windows toast through Windows PowerShell 5.1 with PowerShell's own app id, so nothing is installed or registered. Each breach notifies once (state in `data/processed/budget_alerts.json`); a failed toast tries again next run.
 - The weekly report runs the rules live instead of reading `waste_hits`, so it works on a ledger built before the table existed.
+- Tool results count each image as 6,400 bytes (about 1,600 image tokens at 4 bytes per token), not its base64 size. On my data 34 of the 36 reads in the biggest huge output hit were PNGs, overstated about 10 times.
+- A working directory under `.claude/worktrees/` belongs to the repo before `.claude`, so worktree subagents are not their own project.
 - `waste_hits.detail` holds file base names (never full paths) and program names; it is exported for Grafana like `sessions.project`.
 - Company view: `ledger load-admin` reads the mock (default) or the real org with one client; only the base URL and key differ, so code proven on the mock runs on the real API.
 - The client uses the standard library (`urllib`), not an SDK: five GET endpoints do not need one, and I see every header and page.

@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
-from app.lib.transcripts.parse import Transcripts, program_name, project_name, read_transcripts, transcript_files
+from app.lib.transcripts.parse import (
+    Transcripts,
+    _size_in_bytes,
+    program_name,
+    project_name,
+    read_transcripts,
+    transcript_files,
+)
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "transcripts"
 SESSION_A = "aaaaaaaa-0000-0000-0000-000000000001"
@@ -48,6 +56,14 @@ class TestProjectName:
 
     def test_reads_a_posix_path(self) -> None:
         assert project_name("/home/someone/beta/", "folder") == "beta"
+
+    def test_a_worktree_belongs_to_its_repo(self) -> None:
+        assert project_name("C:\\Users\\someone\\code\\alpha\\.claude\\worktrees\\agent-a1", "f") == "alpha"
+        assert project_name("/home/someone/beta/.claude/worktrees/agent-b2", "f") == "beta"
+
+    def test_a_worktree_at_the_root_keeps_its_own_name(self) -> None:
+        assert project_name("/.claude/worktrees/agent-a1", "f") == "agent-a1"
+        assert project_name("C:\\.claude\\worktrees\\agent-a1", "f") == "agent-a1"
 
     def test_falls_back_to_the_folder_name(self) -> None:
         assert project_name(None, "folder") == "folder"
@@ -105,3 +121,33 @@ class TestReadTranscripts:
         stored = repr([asdict(x) for x in [*transcripts.api_calls, *transcripts.tool_calls, *transcripts.sessions]])
         for secret in ("PRIVATE", "SECRET", "FAKE_VALUE", "run tests", "3 passed", "file missing"):
             assert secret not in stored
+
+
+class TestImageResults:
+    def test_an_image_counts_as_its_token_size_not_its_base64(self, tmp_path: Path) -> None:
+        base = {"sessionId": "s", "timestamp": "2026-12-01T10:00:00Z"}
+        use = {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "/r/shot.png"}}
+        image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "A" * 80_000}}
+        result = {"type": "tool_result", "tool_use_id": "t1", "content": [image, {"type": "text", "text": "ok"}]}
+        lines = [
+            base | {"type": "assistant", "message": {"id": "m1", "model": "claude-sonnet-5-5", "content": [use]}},
+            base | {"type": "user", "message": {"content": [result]}},
+        ]
+        folder = tmp_path / "proj"
+        folder.mkdir()
+        (folder / "s.jsonl").write_text("\n".join(json.dumps(line) for line in lines), encoding="utf-8")
+        (tool,) = read_transcripts(transcript_files(tmp_path), tmp_path).tool_calls
+        assert tool.result_bytes == len(json.dumps([None, {"type": "text", "text": "ok"}]).encode()) + 6400
+
+
+class TestSizeInBytes:
+    def test_nested_images_count_once_each(self) -> None:
+        image = {"type": "image", "source": {"data": "A" * 100_000}}
+        nested = [{"type": "tool_result", "content": [image, image]}]
+        stripped = [{"type": "tool_result", "content": [None, None]}]
+        assert _size_in_bytes(nested) == len(json.dumps(stripped).encode()) + 2 * 6400
+
+    def test_text_and_json_keep_their_byte_size(self) -> None:
+        assert _size_in_bytes("héllo") == 6
+        assert _size_in_bytes([]) == 2
+        assert _size_in_bytes(None) == 0

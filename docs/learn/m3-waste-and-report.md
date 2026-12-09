@@ -55,7 +55,7 @@ so there is no judge here.
 ### An estimate you can redo by hand
 
 Every hit carries an estimated wasted cost in USD at API list price. The estimates are deliberately simple, and each
-is written next to its threshold in `src/app/config/waste/rules.yaml`. A rough number you can check beats a precise
+is written next to its threshold in [`src/app/config/waste/rules.yaml`](../../src/app/config/waste/rules.yaml). A rough number you can check beats a precise
 one you cannot. The point is to rank causes, not to bill anyone.
 
 ### Gaps and islands
@@ -76,7 +76,7 @@ n - k: 0  0  0  -  1  1  1      two runs of 3, not one run of 6
 
 The ledger stores every timestamp in UTC, because the sources do and UTC never jumps. People think in local days and
 weeks, and "Monday" in Copenhagen starts at 23:00 UTC on Sunday in winter and 22:00 UTC in summer. So the code
-turns a local day or ISO week into UTC bounds once, at the edge (`lib/ledger/periods.py`), and queries with those.
+turns a local day or ISO week into UTC bounds once, at the edge ([`periods.py`](../../src/app/lib/ledger/periods.py)), and queries with those.
 ISO weeks start on Monday, and week 1 is the week with the year's first Thursday, so `2026-W01` starts on 29 December
 2025.
 
@@ -97,15 +97,15 @@ sessions ───────────────────────�
 transcript_messages ──> lib/ledger/budget.py ──> Windows toast, once per breach
 ```
 
-- **`lib/waste/rules.py`**: one SQL query per rule. A shared piece of SQL works out what one token of each tool
+- **[`src/app/lib/waste/rules.py`](../../src/app/lib/waste/rules.py)**: one SQL query per rule. A shared piece of SQL works out what one token of each tool
   call's output costs: it counts the later calls in the same conversation (main session or one subagent) with a
   window function, caps them at 50, and applies the write plus reads formula with that message's prices.
   `write_waste` stores the hits in `waste_hits`, which `ledger backfill` rebuilds every run.
-- **`lib/ledger/periods.py`**: local days and ISO weeks as UTC bounds.
-- **`lib/ledger/weekly.py`**: the report. Cost, calls, sessions and cache share against the week before; cost per
+- **[`src/app/lib/ledger/periods.py`](../../src/app/lib/ledger/periods.py)**: local days and ISO weeks as UTC bounds.
+- **[`src/app/lib/ledger/weekly.py`](../../src/app/lib/ledger/weekly.py)**: the report. Cost, calls, sessions and cache share against the week before; cost per
   project; total waste by rule and the 3 biggest hits with the command that reopens the session
   (`claude --resume <id>`); one fix, the configured fix for the rule that wasted the most; and any budget passed.
-- **`lib/ledger/budget.py`**: spend per local day and week, limits from `budget.local.yaml`, and the toast. The toast
+- **[`src/app/lib/ledger/budget.py`](../../src/app/lib/ledger/budget.py)**: spend per local day and week, limits from `budget.local.yaml`, and the toast. The toast
   is a short Windows PowerShell 5.1 script that uses the Windows notification classes with PowerShell's own app id,
   so nothing is installed. The text is passed in environment variables, never pasted into the script, so nothing in
   it can run as code.
@@ -164,18 +164,37 @@ SELECT rule, count(*) AS hits, round(sum(wasted_usd), 2) AS usd FROM waste_hits 
   on Windows while every test passes on Linux.
 - **The toast needs Windows PowerShell 5.1** (`powershell.exe`), not PowerShell 7 (`pwsh`), which cannot load the
   Windows notification classes this way. Focus assist hides toasts, but they still land in the notification centre.
+- **Images are not text.** A screenshot or PNG read is stored as base64, 10 or more times bigger than the image
+  tokens the model sees. The parser counts each image as `image_bytes` (6,400, about 1,600 tokens) from
+  [`src/app/config/transcripts/parse.yaml`](../../src/app/config/transcripts/parse.yaml). Without it, huge output
+  was mostly screenshots.
+- **Worktree subagents looked like their own project.** A subagent with worktree isolation runs in
+  `<repo>/.claude/worktrees/agent-...`, so the last folder named the agent. The parser takes the folder before
+  `.claude/worktrees`.
 - **Unpriced models give hits with $0 waste.** The hit is real; only the price is missing from `prices.yaml`.
 
 ## Check yourself
 
-1. A 40 KB file is read on call 10 of a 30 call Sonnet 5.5 session. Roughly what did that read cost? (About 10,000
-   tokens; one write at $2.50 per million plus 19 reads at $0.10 per million: about $0.045.)
+1. A 40 KB text file is read on call 10 of a 30 call Sonnet 5.5 session. Roughly what did that read cost?
+   <details><summary>Answer</summary>About 10,000 tokens: one cache write at $2.50 per million ($0.026) plus 19 cache
+   reads at $0.10 per million ($0.019), so about $0.045. The model's answer to it is small next to that.</details>
 2. Why does starting a fresh session for every small question raise cost even when each session is short?
+   <details><summary>Answer</summary>Each new session pays a cache write for the system prompt, `CLAUDE.md` and tool
+   definitions again, instead of reading them from the cache at 5 to 10% of the input price.</details>
 3. In the gaps and islands example, what would `n - k` look like if the Bash call in the middle also failed?
+   <details><summary>Answer</summary>Bash is in its own (tool, failed) group, so the Edit numbers do not change:
+   `n - k` is still 0, 0, 0, then 1, 1, 1. Two Edit runs of 3, because another tool sits between them.</details>
 4. Why are budget amounts kept in a git-ignored file instead of `budget.yaml`?
-5. Which rule would you replace with an LLM judge first, and what would the judge need to see?
+   <details><summary>Answer</summary>The repo is public and the amounts are my real spend. The tracked file ships
+   with the limits off, and `budget.local.yaml` replaces it when it exists.</details>
+5. Why does a screenshot count as 6,400 bytes and not its real size?
+   <details><summary>Answer</summary>The transcript stores it as base64 text, often 50 KB or more, but the model sees
+   it as image tokens, about 1,600 for a typical screenshot. Counting the base64 made image waste about 10 times too
+   big.</details>
 
 ## Read more
+
+Prices and cache rates were checked against the docs in December 2026.
 
 - Prompt caching: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 - Pricing, including cache rates: https://platform.claude.com/docs/en/about-claude/pricing
@@ -184,4 +203,5 @@ SELECT rule, count(*) AS hits, round(sum(wasted_usd), 2) AS usd FROM waste_hits 
   https://duckdb.org/docs/stable/sql/functions/window_functions
 - ISO week dates: https://en.wikipedia.org/wiki/ISO_week_date
 - Windows toast notifications: https://learn.microsoft.com/en-us/windows/apps/design/shell/tiles-and-notifications/adaptive-interactive-toasts
-- The code: `src/app/lib/waste/rules.py`, `src/app/lib/ledger/weekly.py`, `src/app/lib/ledger/budget.py`
+- Every rule on a planted case, with the cost worked out by hand:
+  [`tests/waste/test_rules.py`](../../tests/waste/test_rules.py)
