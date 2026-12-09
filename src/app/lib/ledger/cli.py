@@ -9,6 +9,8 @@ from pathlib import Path
 
 import duckdb
 
+from app.lib.ledger.dashboard import CONFIG as DASHBOARD
+from app.lib.ledger.dashboard import export_dashboard_data
 from app.lib.ledger.report import cost_per_project, format_report, parse_window
 from app.lib.ledger.store import write_ledger
 from app.lib.shared.paths import processed_dir, raw_dir
@@ -43,6 +45,15 @@ def _summary(transcripts: Transcripts, unpriced_models: Counter[str]) -> str:
     return "\n".join(lines)
 
 
+def _export(con: duckdb.DuckDBPyConnection, db: Path) -> str:
+    """Refresh the dashboard's files. The ledger is already written, so a failure here only warns."""
+    try:
+        export_dashboard_data(con, db.parent / DASHBOARD.dir_name)
+    except (OSError, duckdb.IOException) as error:
+        return f"\nDashboard files not refreshed ({error}). Rerun once Grafana is idle."
+    return ""
+
+
 def backfill(source: Path, db: Path) -> str:
     """Rebuild the ledger from every transcript under `source` and say what was read."""
     if not source.is_dir():
@@ -58,7 +69,8 @@ def backfill(source: Path, db: Path) -> str:
                 ).fetchall()
             )
         )
-    return _summary(transcripts, unpriced)
+        warning = _export(con, db)
+    return _summary(transcripts, unpriced) + warning
 
 
 def _otel_summary(telemetry: Telemetry, con: duckdb.DuckDBPyConnection) -> str:
@@ -86,7 +98,7 @@ def load_otel(source: Path, db: Path) -> str:
     db.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(db)) as con:
         write_telemetry(con, telemetry)
-        return _otel_summary(telemetry, con)
+        return _otel_summary(telemetry, con) + _export(con, db)
 
 
 def report(db: Path, window: str, now: datetime) -> str:

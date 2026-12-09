@@ -1,0 +1,11 @@
+# DuckDB in memory, reading the Parquet files `ledger backfill` and `ledger load-otel` write to
+# data/processed/dashboard/ (mounted read-only at /ledger). No ledger file is held open.
+apiVersion: 1
+datasources:
+  - name: Ledger
+    uid: ledger
+    type: motherduck-duckdb-datasource
+    jsonData:
+      path: ""
+    isDefault: true
+    editable: false

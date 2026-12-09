@@ -1,0 +1,396 @@
+{
+  "uid": "token-ledger",
+  "title": "Token Ledger",
+  "tags": [
+    "token-ledger"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "5m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "History (transcripts, ledger backfill)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "title": "Cost in range",
+      "type": "stat",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT sum(cost_usd) AS cost_usd FROM read_parquet('/ledger/transcript_messages.parquet') WHERE $__timeFilter(ts)",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "API-list-price estimate of every priced call in the time range."
+    },
+    {
+      "id": 3,
+      "title": "Cost per day",
+      "type": "timeseries",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 18,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT date_trunc('day', ts) AS time, sum(cost_usd) AS cost_usd FROM read_parquet('/ledger/transcript_messages.parquet') WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY 1",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Cost per project",
+      "type": "barchart",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT s.project, sum(m.cost_usd) AS cost_usd FROM read_parquet('/ledger/transcript_messages.parquet') m JOIN read_parquet('/ledger/sessions.parquet') s USING (session_id) WHERE $__timeFilter(m.ts) GROUP BY 1 ORDER BY 2 DESC LIMIT 15",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "legend": {
+          "showLegend": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Top 10 expensive sessions",
+      "type": "table",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 7,
+        "w": 16,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT session_id, project, git_branch, started_at, api_calls, round(100.0 * cache_read_tokens / nullif(input_tokens + cache_read_tokens + cache_write_tokens, 0), 1) AS cache_hit_pct, cost_usd FROM read_parquet('/ledger/sessions.parquet') WHERE $__timeFilter(started_at) ORDER BY cost_usd DESC LIMIT 10",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "description": "Main waste reason per session arrives with milestone 3."
+    },
+    {
+      "id": 6,
+      "title": "Cache hit ratio per day",
+      "type": "timeseries",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT date_trunc('day', ts) AS time, sum(cache_read_tokens) / nullif(sum(input_tokens + cache_read_tokens + cache_write_5m_tokens + cache_write_1h_tokens), 0) AS cache_hit_ratio FROM read_parquet('/ledger/transcript_messages.parquet') WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY 1",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "description": "Share of input tokens read from the prompt cache."
+    },
+    {
+      "id": 7,
+      "title": "Tokens by model",
+      "type": "barchart",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT model, sum(input_tokens)::BIGINT AS input, sum(output_tokens)::BIGINT AS output, sum(cache_read_tokens)::BIGINT AS cache_read, sum(cache_write_5m_tokens + cache_write_1h_tokens)::BIGINT AS cache_write FROM read_parquet('/ledger/transcript_messages.parquet') WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY sum(cost_usd) DESC NULLS LAST",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "stacking": "normal",
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "Live (OpenTelemetry, ledger load-otel)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 9,
+      "title": "Live cost per hour by model",
+      "type": "timeseries",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "PIVOT (SELECT date_trunc('hour', ts) AS time, model, cost_usd FROM read_parquet('/ledger/otel_events.parquet') WHERE event_name = 'api_request' AND $__timeFilter(ts)) ON model USING sum(cost_usd) GROUP BY time ORDER BY time",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 10,
+      "title": "API latency by model",
+      "type": "table",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT model, count(*) AS requests, round(quantile_cont(duration_ms, 0.5)) AS p50_ms, round(quantile_cont(duration_ms, 0.95)) AS p95_ms, sum(cost_usd) AS cost_usd FROM read_parquet('/ledger/otel_events.parquet') WHERE event_name = 'api_request' AND $__timeFilter(ts) GROUP BY 1 ORDER BY cost_usd DESC NULLS LAST",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 11,
+      "title": "Tools",
+      "type": "table",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT tool_name, count(*) AS calls, round(100.0 * count(*) FILTER (WHERE NOT success) / count(*), 1) AS failed_pct, round(avg(tool_result_size_bytes) / 1024, 1) AS avg_result_kb, count(*) FILTER (WHERE tool_result_size_bytes > 20480) AS over_20kb, max(tool_result_size_bytes) AS max_result_bytes FROM read_parquet('/ledger/otel_events.parquet') WHERE event_name = 'tool_result' AND $__timeFilter(ts) GROUP BY 1 ORDER BY calls DESC",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "description": "Results over 20 KB are a waste signal (spec section 5)."
+    },
+    {
+      "id": 12,
+      "title": "Errors",
+      "type": "table",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 33,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT event_name, coalesce(error_type, tool_name, model) AS kind, count(*) AS n FROM read_parquet('/ledger/otel_events.parquet') WHERE (event_name = 'api_error' OR (event_name = 'tool_result' AND NOT success)) AND $__timeFilter(ts) GROUP BY ALL ORDER BY n DESC",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}
