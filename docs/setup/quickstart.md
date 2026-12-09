@@ -361,7 +361,7 @@ git pull                       # get the latest code
 uv sync                        # install anything new it needs
 uv run ledger backfill         # refresh history
 uv run ledger load-otel        # refresh live telemetry
-docker compose up -d           # apply any update to the Collector or Grafana; data is kept
+docker compose up -d --force-recreate   # apply updates to the Collector and Grafana; data is kept
 ```
 
 Then open <http://127.0.0.1:3000>. To stop the containers: `docker compose down` (your data stays in `data\`). To
