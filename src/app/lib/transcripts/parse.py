@@ -192,7 +192,7 @@ def project_name(cwd: str | None, folder_name: str) -> str:
     path = PureWindowsPath(cwd) if "\\" in cwd or ":" in cwd[:3] else PurePosixPath(cwd)
     parts, marker = list(path.parts), CONFIG.worktree_dirs
     for index in range(1, len(parts) - len(marker) + 1):
-        if parts[index : index + len(marker)] == marker:
+        if parts[index : index + len(marker)] == marker and parts[index - 1] != path.anchor:
             return parts[index - 1]
     return path.name or folder_name
 
@@ -243,20 +243,27 @@ def _file_path(tool_input: dict[str, Any]) -> str | None:
     return None
 
 
+def _without_images(value: object) -> tuple[object, int]:
+    """The value with every image block, at any depth, replaced by null, and how many there were."""
+    if isinstance(value, dict):
+        if value.get("type") == "image":
+            return None, 1
+        pairs = [(key, _without_images(item)) for key, item in value.items()]
+        return {key: item for key, (item, _) in pairs}, sum(count for _, (_, count) in pairs)
+    if isinstance(value, list):
+        items = [_without_images(item) for item in value]
+        return [item for item, _ in items], sum(count for _, count in items)
+    return value, 0
+
+
 def _size_in_bytes(value: object) -> int:
     """Size as the model sees it: text and JSON by their UTF-8 bytes, each image as `image_bytes`."""
     if value is None:
         return 0
-    if isinstance(value, list):
-        return sum(_block_size(block) for block in value)
-    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-    return len(text.encode("utf-8"))
-
-
-def _block_size(block: object) -> int:
-    if isinstance(block, dict) and block.get("type") == "image":
-        return CONFIG.image_bytes
-    return _size_in_bytes(block)
+    if isinstance(value, str):
+        return len(value.encode("utf-8"))
+    stripped, images = _without_images(value)
+    return len(json.dumps(stripped, ensure_ascii=False).encode("utf-8")) + images * CONFIG.image_bytes
 
 
 def _cache_split(raw: object) -> CacheCreation | None:
