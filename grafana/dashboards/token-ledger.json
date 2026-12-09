@@ -49,7 +49,7 @@
             "uid": "ledger"
           },
           "rawSql": "SELECT sum(cost_usd) AS cost_usd FROM read_parquet('/ledger/transcript_messages.parquet') WHERE $__timeFilter(ts)",
-          "format": "table",
+          "format": 1,
           "editorMode": "code"
         }
       ],
@@ -84,7 +84,7 @@
             "uid": "ledger"
           },
           "rawSql": "SELECT date_trunc('day', ts) AS time, sum(cost_usd) AS cost_usd FROM read_parquet('/ledger/transcript_messages.parquet') WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY 1",
-          "format": "table",
+          "format": 1,
           "editorMode": "code"
         }
       ],
@@ -122,7 +122,7 @@
             "uid": "ledger"
           },
           "rawSql": "SELECT s.project, sum(m.cost_usd) AS cost_usd FROM read_parquet('/ledger/transcript_messages.parquet') m JOIN read_parquet('/ledger/sessions.parquet') s USING (session_id) WHERE $__timeFilter(m.ts) GROUP BY 1 ORDER BY 2 DESC LIMIT 15",
-          "format": "table",
+          "format": 1,
           "editorMode": "code"
         }
       ],
@@ -161,7 +161,7 @@
             "uid": "ledger"
           },
           "rawSql": "SELECT session_id, project, git_branch, started_at, api_calls, round(100.0 * cache_read_tokens / nullif(input_tokens + cache_read_tokens + cache_write_tokens, 0), 1) AS cache_hit_pct, cost_usd FROM read_parquet('/ledger/sessions.parquet') WHERE $__timeFilter(started_at) ORDER BY cost_usd DESC LIMIT 10",
-          "format": "table",
+          "format": 1,
           "editorMode": "code"
         }
       ],
@@ -194,7 +194,7 @@
             "uid": "ledger"
           },
           "rawSql": "SELECT date_trunc('day', ts) AS time, sum(cache_read_tokens) / nullif(sum(input_tokens + cache_read_tokens + cache_write_5m_tokens + cache_write_1h_tokens), 0) AS cache_hit_ratio FROM read_parquet('/ledger/transcript_messages.parquet') WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY 1",
-          "format": "table",
+          "format": 1,
           "editorMode": "code"
         }
       ],
@@ -232,8 +232,8 @@
             "type": "motherduck-duckdb-datasource",
             "uid": "ledger"
           },
-          "rawSql": "SELECT model, sum(input_tokens) AS input, sum(output_tokens) AS output, sum(cache_read_tokens) AS cache_read, sum(cache_write_5m_tokens + cache_write_1h_tokens) AS cache_write FROM read_parquet('/ledger/transcript_messages.parquet') WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY sum(cost_usd) DESC NULLS LAST",
-          "format": "table",
+          "rawSql": "SELECT model, sum(input_tokens)::BIGINT AS input, sum(output_tokens)::BIGINT AS output, sum(cache_read_tokens)::BIGINT AS cache_read, sum(cache_write_5m_tokens + cache_write_1h_tokens)::BIGINT AS cache_write FROM read_parquet('/ledger/transcript_messages.parquet') WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY sum(cost_usd) DESC NULLS LAST",
+          "format": 1,
           "editorMode": "code"
         }
       ],
@@ -283,7 +283,7 @@
             "uid": "ledger"
           },
           "rawSql": "PIVOT (SELECT date_trunc('hour', ts) AS time, model, cost_usd FROM read_parquet('/ledger/otel_events.parquet') WHERE event_name = 'api_request' AND $__timeFilter(ts)) ON model USING sum(cost_usd) GROUP BY time ORDER BY time",
-          "format": "table",
+          "format": 1,
           "editorMode": "code"
         }
       ],
@@ -317,7 +317,7 @@
             "uid": "ledger"
           },
           "rawSql": "SELECT model, count(*) AS requests, round(quantile_cont(duration_ms, 0.5)) AS p50_ms, round(quantile_cont(duration_ms, 0.95)) AS p95_ms, sum(cost_usd) AS cost_usd FROM read_parquet('/ledger/otel_events.parquet') WHERE event_name = 'api_request' AND $__timeFilter(ts) GROUP BY 1 ORDER BY cost_usd DESC NULLS LAST",
-          "format": "table",
+          "format": 1,
           "editorMode": "code"
         }
       ],
@@ -349,7 +349,7 @@
             "uid": "ledger"
           },
           "rawSql": "SELECT tool_name, count(*) AS calls, round(100.0 * count(*) FILTER (WHERE NOT success) / count(*), 1) AS failed_pct, round(avg(tool_result_size_bytes) / 1024, 1) AS avg_result_kb, count(*) FILTER (WHERE tool_result_size_bytes > 20480) AS over_20kb, max(tool_result_size_bytes) AS max_result_bytes FROM read_parquet('/ledger/otel_events.parquet') WHERE event_name = 'tool_result' AND $__timeFilter(ts) GROUP BY 1 ORDER BY calls DESC",
-          "format": "table",
+          "format": 1,
           "editorMode": "code"
         }
       ],
@@ -382,7 +382,7 @@
             "uid": "ledger"
           },
           "rawSql": "SELECT event_name, coalesce(error_type, tool_name, model) AS kind, count(*) AS n FROM read_parquet('/ledger/otel_events.parquet') WHERE (event_name = 'api_error' OR (event_name = 'tool_result' AND NOT success)) AND $__timeFilter(ts) GROUP BY ALL ORDER BY n DESC",
-          "format": "table",
+          "format": 1,
           "editorMode": "code"
         }
       ],

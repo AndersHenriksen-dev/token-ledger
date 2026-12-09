@@ -50,6 +50,18 @@ class TestDashboardQueries:
     def test_panels_have_queries(self) -> None:
         assert len(_queries()) >= 10
 
+    def test_targets_use_the_plugins_numeric_format(self) -> None:
+        panels = json.loads(DASHBOARD.read_text(encoding="utf-8"))["panels"]
+        # The plugin rejects "table": its query struct holds the format as a number.
+        assert {t["format"] for p in panels for t in p.get("targets", [])} == {1}
+
+    @pytest.mark.parametrize(("title", "sql"), _queries())
+    def test_no_huge_integers(self, files: Path, title: str, sql: str) -> None:
+        # The plugin cannot scan DuckDB's HUGEINT, which a sum of BIGINTs returns, so sums are cast back.
+        runnable = TIME_FILTER.sub(r"\1 BETWEEN TIMESTAMP '2000-01-01' AND TIMESTAMP '2100-01-01'", sql)
+        types = duckdb.sql(runnable.replace("/ledger/", f"{files.as_posix()}/")).types
+        assert "HUGEINT" not in [str(t) for t in types], title
+
     @pytest.mark.parametrize(("title", "sql"), _queries())
     def test_query_runs_on_the_fixtures(self, files: Path, title: str, sql: str) -> None:
         runnable = TIME_FILTER.sub(r"\1 BETWEEN TIMESTAMP '2000-01-01' AND TIMESTAMP '2100-01-01'", sql)
