@@ -4,6 +4,8 @@ Lessons for coming back to this project after months away and understanding it i
 it is built that way, and the ideas underneath it. The spec ([docs/spec.md](../spec.md)) says what the project is
 for. `NOTES.md` lists the decisions one line each. These lessons explain them.
 
+Setting up from scratch comes first: [quick start](../setup/quickstart.md) and [every tool explained](../setup/tools.md).
+
 Each lesson takes 15 to 30 minutes, ends with a few commands to run and questions to check yourself, and points at
 the code by file name.
 
