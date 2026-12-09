@@ -123,6 +123,7 @@ class ApiCall:
     cache_read_tokens: int
     cache_write_5m_tokens: int
     cache_write_1h_tokens: int
+    git_branch: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,6 +267,7 @@ def _api_call(entry: Entry, session_id: str, timestamp: datetime) -> ApiCall | N
         model=message.model or "",
         is_sidechain=entry.is_sidechain,
         agent_id=entry.agent_id,
+        git_branch=entry.git_branch,
         speed=usage.speed,
         input_tokens=usage.input_tokens,
         output_tokens=usage.output_tokens,

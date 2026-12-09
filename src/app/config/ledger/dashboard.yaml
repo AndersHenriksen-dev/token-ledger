@@ -5,6 +5,7 @@ dir_name: dashboard
 # personal data without adding a panel.
 tables:
   sessions: [cwd]
+  pr_costs: []
   transcript_messages: []
   otel_events: [attributes]
   otel_metrics: [attributes]
