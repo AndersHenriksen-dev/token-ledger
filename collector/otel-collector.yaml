@@ -41,6 +41,10 @@ processors:
       - {key: process.command, action: delete}
       - {key: process.command_line, action: delete}
       - {key: process.command_args, action: delete}
+      - {key: user.name, action: delete}
+      - {key: user.full_name, action: delete}
+      - {key: host.id, action: delete}
+      - {key: workspace.host_paths, action: delete}
   resource/redact:
     attributes:
       - {key: user.email, action: delete}
@@ -50,6 +54,10 @@ processors:
       - {key: process.command, action: delete}
       - {key: process.command_line, action: delete}
       - {key: process.command_args, action: delete}
+      - {key: user.name, action: delete}
+      - {key: user.full_name, action: delete}
+      - {key: host.id, action: delete}
+      - {key: workspace.host_paths, action: delete}
   # Whole records that only exist to carry content: raw API bodies, the system prompt, tool output.
   filter/content:
     error_mode: ignore

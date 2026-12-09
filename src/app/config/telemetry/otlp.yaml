@@ -33,6 +33,10 @@ redacted_keys:
   - process.command
   - process.command_line
   - process.command_args
+  - user.name
+  - user.full_name
+  - host.id
+  - workspace.host_paths
 # Events that exist only to carry content. Dropped whole, by the Collector and by the loader.
 dropped_events:
   - api_request_body
