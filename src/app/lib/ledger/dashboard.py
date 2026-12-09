@@ -31,8 +31,12 @@ CONFIG = config_for(__name__, DashboardConfig)
 def _existing_columns(con: duckdb.DuckDBPyConnection) -> dict[str, set[str]]:
     """Every table in the ledger and its columns."""
     columns: dict[str, set[str]] = {}
-    for table, column in con.execute("SELECT table_name, column_name FROM information_schema.columns").fetchall():
-        columns.setdefault(table, set()).add(column)
+    rows = con.execute(
+        "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'main'"
+    ).fetchall()
+    for table, column in rows:
+        # Lower case, because EXCLUDE matches names without regard to case.
+        columns.setdefault(table, set()).add(column.lower())
     return columns
 
 
@@ -68,7 +72,7 @@ def export_dashboard_data(con: duckdb.DuckDBPyConnection, out_dir: Path) -> list
             continue
         # A table written by an older version can lack a column that is excluded now, for example
         # `transcript_messages.cwd` before the next backfill. EXCLUDE refuses a missing column.
-        excluded = [column for column in configured if column in present[table]]
+        excluded = [column for column in configured if column.lower() in present[table]]
         target = out_dir / f"{table}.parquet"
         partial = target.with_suffix(".parquet.tmp")
         quoted = partial.as_posix().replace("'", "''")
