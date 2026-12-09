@@ -111,3 +111,9 @@ class TestWasteAndReportCommands:
         db = tmp_path / "ledger.duckdb"
         backfill(FIXTURE, db)
         assert "budget.local.yaml" in alerts(db, tmp_path / "state.json", datetime(2026, 12, 9))
+
+
+class TestPrCommands:
+    def test_load_prs_without_a_ledger_says_so(self, tmp_path: Path) -> None:
+        with pytest.raises(SystemExit, match="ledger backfill"):
+            main(["--db", str(tmp_path / "none.duckdb"), "load-prs"])

@@ -19,6 +19,13 @@ Budget limits are off until I set them in `src/app/config/ledger/budget.local.ya
 `budget.yaml`). To get alerts without thinking about it, a Windows Task Scheduler task can run
 `uv run ledger backfill` and then `uv run ledger alerts` every hour.
 
+Cost per PR (needs the GitHub CLI, signed in with `gh auth login`):
+
+```bash
+uv run ledger load-prs            # PRs and CI results of every GitHub repo my sessions ran in
+uv run ledger prs --last 30d      # cost per PR opened in the window, with merge and CI outcome
+```
+
 Live telemetry (needs Docker Desktop):
 
 ```bash

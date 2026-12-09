@@ -19,7 +19,8 @@ PRICES_SCHEMA = """
 """
 MESSAGES_SCHEMA = """
     message_id VARCHAR, session_id VARCHAR, request_id VARCHAR, ts TIMESTAMP, model VARCHAR,
-    is_sidechain BOOLEAN, agent_id VARCHAR, speed VARCHAR, input_tokens BIGINT, output_tokens BIGINT,
+    is_sidechain BOOLEAN, agent_id VARCHAR, git_branch VARCHAR, speed VARCHAR, input_tokens BIGINT,
+    output_tokens BIGINT,
     cache_read_tokens BIGINT, cache_write_5m_tokens BIGINT, cache_write_1h_tokens BIGINT,
     price_key VARCHAR, cost_usd DOUBLE
 """
@@ -69,6 +70,7 @@ def _message_rows(transcripts: Transcripts, table: PriceTable) -> list[tuple[Any
                 c.model,
                 c.is_sidechain,
                 c.agent_id,
+                c.git_branch,
                 c.speed,
                 c.input_tokens,
                 c.output_tokens,

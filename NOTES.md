@@ -21,6 +21,8 @@ One line each: what I am taking to be true, and why nothing in the input settles
 - Claude Code sends metric points as delta by default, and `ledger telemetry-env` sets delta explicitly, so cost points can be summed. `load-otel` warns when it sees cumulative points.
 - Claude Code sends most event numbers as strings; typed columns use `TRY_CAST`, so a value that does not parse is NULL rather than a failed load.
 - Project is the last folder of the session's working directory. Two repos with the same folder name merge.
+- A message belongs to a PR when its transcript line's `gitBranch` is the PR's head branch, its session's folder is a clone of the PR's repo (from `git remote get-url origin`), and it was written before the PR closed. Work on a branch before the PR opened counts toward it.
+- A session's folder is its first working directory. A session that `cd`s into another repo is linked by the first one.
 
 ## Decisions
 
@@ -64,7 +66,6 @@ One line each: what I chose, and the reason. Include the options I chose against
 - Budget alerts use a Windows toast through Windows PowerShell 5.1 with PowerShell's own app id, so nothing is installed or registered. Each breach notifies once (state in `data/processed/budget_alerts.json`); a failed toast tries again next run.
 - The weekly report runs the rules live instead of reading `waste_hits`, so it works on a ledger built before the table existed.
 - `waste_hits.detail` holds file base names (never full paths) and program names; it is exported for Grafana like `sessions.project`.
-- Sensitive columns: `transcript_tool_calls.file_path` and `sessions.cwd` hold local paths, including my user name. They stay in git-ignored `data/`.
 - Company view: `ledger load-admin` reads the mock (default) or the real org with one client; only the base URL and key differ, so code proven on the mock runs on the real API.
 - The client uses the standard library (`urllib`), not an SDK: five GET endpoints do not need one, and I see every header and page.
 - Usage and cost are read per UTC day, grouped by workspace, actor, model, product and speed (the API's limit of 5; speed because fast mode doubles the price), in 31-day chunks, 1,000 rows a page.
@@ -75,6 +76,17 @@ One line each: what I chose, and the reason. Include the options I chose against
 - Reconciliation is per UTC day and model, Claude Code spend only, OTel first and transcripts where OTel has no row. Reasons are fixed SQL rules, no LLM: presence, timing and token totals already explain each gap.
 - `admin_price_check` prices the Admin API's own tokens with `prices.yaml`. On the mock the gap is under 1e-8, which shows the two share one price table.
 - Actor emails are never stored, only names. On the real org the name is mine, which stays in git-ignored `data/`.
+- Cost per PR is linked per message, not per session: a session often starts on `main` and moves to a branch, and only the branch part is PR work.
+- The repo comes from each folder's git remote, not the folder name, so two clones with the same folder name stay apart. A folder that is gone or has no GitHub remote links to nothing.
+- A reused branch name (merged, then reopened as a new PR) sends each message to the first PR, by creation time, that was still open when the message was written.
+- PRs opened from a fork are never linked: their branch name (often `main`) says nothing about my work. A fork is a PR whose head repo is not its base repo.
+- Two PRs open at once from the same branch (say to `main` and to a release branch): the older one takes every message. Rare for me, so left as is.
+- `load-prs` skips a repo that `gh` cannot read (renamed, deleted, rate limit) and says so; the other repos still load.
+- The link is a set of views (`pr_messages`, `pr_costs`, `pr_model_costs`), so `backfill` and `load-prs` can run in any order.
+- CI is the latest check runs on the PR's head commit: any failed conclusion is `failed`, any unfinished run is `pending`, no runs is `none`. Commit statuses (the older status API) are not read.
+- `load-prs` asks GitHub for every PR of each repo, plus one check-runs call per PR: fine for my repos, slow for a repo with thousands of PRs.
+- The unlinked share in `ledger prs` counts messages in the window, while a PR's cost includes work on its branch before the window. The two are close, not on exactly the same basis.
+- Sensitive columns: `transcript_tool_calls.file_path` and `sessions.cwd` hold local paths, including my user name. They stay in git-ignored `data/`. `transcript_messages.git_branch` and `prs.title` are my own branch names and PR titles: not personal, but they can name private work, so they also stay local.
 
 ## Data I do not trust
 
@@ -101,6 +113,8 @@ Problems that can change an answer go first.
 
 - The mock's response shapes come from the Usage and Cost API docs (December 2026). Details the docs do not show are guesses: the `api_actor` object (`api_key_id`, `name`), the list envelope and key fields for `users` and `api_keys`, and whether empty buckets are returned (the mock leaves them out). Check against one real response in milestone 5.
 - The mock does not enforce the real "within the last 365 days, not before 2026-01-01" rule, so old ranges that work on the mock can fail on the real API.
+- Cost per PR only sees local sessions. PRs built in cloud sessions (claude.ai/code) show 0 sessions and $0, so the cost of a cloud-built PR is not measured. `ledger prs` prints how many PRs have local sessions.
+- Checked on my PC: 30 of 96 PRs have local sessions, and 77% of 90 days' cost is not linked to any PR. Most of it is sessions started in a folder that is not a repo (my programming, portfolio and CTO folders): their lines say `gitBranch: HEAD`, and the repo and branch they worked on appear only in their git and gh commands, which the ledger does not keep. Still open: decide whether to read the branch from those commands.
 - Mock usage is hourly. A `1m` bucket puts the whole hour at its first minute.
 - Reconciliation has only run on the mock, where nothing can match: the synthetic people are not me, so all 393 day-model rows (June to November) are "Admin only". The match rules are tested on hand-made rows. Still open: the real Console org.
 - Days are UTC on both sides. A session that crosses midnight UTC is split the same way in OTel and the Admin API, but a timestamp written in local time anywhere would shift a day.

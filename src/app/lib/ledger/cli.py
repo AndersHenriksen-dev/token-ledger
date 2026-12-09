@@ -1,7 +1,7 @@
 """The `ledger` command.
 
-`backfill`, `load-otel` and `load-admin` build the ledger; `report`, `waste`, `weekly`, `alerts` and `reconcile` read
-it; `telemetry-env` sets telemetry up.
+`backfill`, `load-otel`, `load-admin` and `load-prs` build the ledger; `report`, `prs`, `waste`, `weekly`, `alerts`
+and `reconcile` read it; `telemetry-env` sets telemetry up.
 """
 
 from __future__ import annotations
@@ -22,6 +22,9 @@ from app.lib.ledger.report import cost_per_project, format_report, parse_window
 from app.lib.ledger.store import write_ledger
 from app.lib.ledger.weekly import CONFIG as WEEKLY
 from app.lib.ledger.weekly import weekly_report
+from app.lib.prs.fetch import GitHubError, PullRequest, pulls_of, repo_folders
+from app.lib.prs.report import format_pr_report, pr_report
+from app.lib.prs.store import write_prs
 from app.lib.shared.paths import outputs_dir, processed_dir, raw_dir
 from app.lib.shared.settings import Strict, config_for
 from app.lib.telemetry.env import settings_snippet
@@ -130,6 +133,58 @@ def report(db: Path, window: str, now: datetime) -> str:
         return format_report(cost_per_project(con, since), since)
 
 
+def _has_table(con: duckdb.DuckDBPyConnection, name: str) -> bool:
+    found = con.execute("SELECT count(*) FROM information_schema.tables WHERE table_name = ?", [name]).fetchone()
+    return bool(found and found[0])
+
+
+def _fetch_prs(repos: list[str]) -> tuple[list[PullRequest], list[str]]:
+    """Every repo's PRs, and one error line per repo that failed, so one bad repo does not stop the rest."""
+    prs: list[PullRequest] = []
+    errors = []
+    for repo in repos:
+        try:
+            prs += pulls_of(repo)
+        except GitHubError as error:
+            errors.append(f"Skipped {repo}: {error}")
+    if repos and len(errors) == len(repos):
+        raise SystemExit("\n".join(errors))
+    return prs, errors
+
+
+def load_prs(db: Path) -> str:
+    """Read the PRs of every GitHub repo the ledger's sessions ran in, and link sessions to them."""
+    if not db.is_file():
+        raise SystemExit(f"No ledger at {db}. Run `ledger backfill` first.")
+    with duckdb.connect(str(db)) as con:
+        if not _has_table(con, "sessions"):
+            raise SystemExit("No sessions in the ledger. Run `ledger backfill` first.")
+        cwds = [cwd for (cwd,) in con.execute("SELECT DISTINCT cwd FROM sessions WHERE cwd IS NOT NULL").fetchall()]
+        folders = repo_folders(cwds)
+        repos = sorted({f.repo for f in folders})
+        prs, errors = _fetch_prs(repos)
+        write_prs(con, folders, prs)
+        (linked_prs, linked_sessions) = con.execute(
+            "SELECT count(DISTINCT (repo, number)), count(DISTINCT m.session_id) "
+            "FROM pr_messages JOIN transcript_messages m USING (message_id)"
+        ).fetchone() or (0, 0)
+        summary = (
+            f"Found {len(repos)} GitHub repos in {len(cwds)} session folders "
+            f"({len(cwds) - len(folders)} gone or not on GitHub).\n"
+            f"Wrote {len(prs)} PRs. {linked_sessions} sessions worked on {linked_prs} of them."
+        )
+        summary += "".join(f"\n{line}" for line in errors)
+        return summary + _export(con, db)
+
+
+def prs_report(db: Path, window: str, now: datetime) -> str:
+    """Cost per PR for PRs opened in the window ending at `now` (naive UTC)."""
+    with _open(db) as con:
+        if not _has_table(con, "pr_costs"):
+            raise SystemExit("No PRs in the ledger. Run `ledger load-prs` first.")
+        return format_pr_report(pr_report(con, now - parse_window(window)))
+
+
 def waste(db: Path, window: str, now: datetime) -> str:
     """Every waste hit in the window ending at `now` (naive UTC), most expensive first."""
     since = now - parse_window(window)
@@ -182,10 +237,15 @@ def _parser() -> argparse.ArgumentParser:
     week = commands.add_parser("weekly", help="write the weekly Markdown report to outputs/")
     week.add_argument("--week", help="ISO week such as 2026-W49; default is the last full week")
     commands.add_parser("alerts", help="check the budget limits and notify once per limit passed")
+    commands.add_parser("load-prs", help="read PRs and CI results with gh and link sessions to them")
+    per_pr = commands.add_parser("prs", help="cost per PR, with merge and CI outcome")
+    per_pr.add_argument("--last", default=CONFIG.default_window, help="window of PR creation such as 30d")
     return parser
 
 
 def _read_command(args: argparse.Namespace, now: datetime) -> str:
+    if args.command == "prs":
+        return prs_report(args.db, args.last, now)
     if args.command == "waste":
         return waste(args.db, args.last, now)
     if args.command == "weekly":
@@ -208,6 +268,8 @@ def main(argv: list[str] | None = None) -> None:
         print(summary + _export_db(args.db))
     elif args.command == "reconcile":
         print(reconcile_ledger(args.db) + _export_db(args.db))
+    elif args.command == "load-prs":
+        print(load_prs(args.db))
     elif args.command == "telemetry-env":
         print(settings_snippet(args.traces))
     else:

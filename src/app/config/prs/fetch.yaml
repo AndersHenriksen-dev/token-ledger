@@ -1,0 +1,9 @@
+# The git remote whose URL names a folder's GitHub repo.
+remote: origin
+# Seconds before a hung git or gh call is given up.
+timeout_seconds: 60
+# Pull requests and check runs per page of the GitHub list endpoint (100 is GitHub's maximum).
+page_size: 100
+# Check run conclusions that mean CI did not pass. Anything else that completed (success, neutral,
+# skipped) counts as passed.
+failed_conclusions: [failure, cancelled, timed_out, action_required, startup_failure, stale]
