@@ -1,0 +1,3 @@
+# Days and weeks for the weekly report and the budget limits are counted in this time zone.
+# The ledger stores UTC; this decides where midnight and Monday fall.
+timezone: Europe/Copenhagen

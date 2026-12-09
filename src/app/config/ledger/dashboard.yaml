@@ -9,6 +9,7 @@ tables:
   otel_events: [attributes]
   otel_metrics: [attributes]
   otel_spans: [attributes]
+  waste_hits: []
 # A file Grafana is reading cannot be replaced on Windows: retry this many times, this far apart.
 replace_attempts: 5
 replace_wait_seconds: 0.5

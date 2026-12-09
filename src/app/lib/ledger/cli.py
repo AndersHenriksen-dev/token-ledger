@@ -1,24 +1,33 @@
-"""The `ledger` command: `backfill` and `load-otel` build the ledger, `report` reads it, `telemetry-env` sets it up."""
+"""The `ledger` command.
+
+`backfill` and `load-otel` build the ledger; `report`, `waste`, `weekly` and `alerts` read it;
+`telemetry-env` sets telemetry up.
+"""
 
 from __future__ import annotations
 
 import argparse
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import duckdb
 
+from app.lib.ledger.budget import breaches_now, format_status, load_budget, notify_new
 from app.lib.ledger.dashboard import CONFIG as DASHBOARD
 from app.lib.ledger.dashboard import export_dashboard_data
+from app.lib.ledger.periods import local_today, monday_of, parse_week, week_label
 from app.lib.ledger.report import cost_per_project, format_report, parse_window
 from app.lib.ledger.store import write_ledger
-from app.lib.shared.paths import processed_dir, raw_dir
+from app.lib.ledger.weekly import CONFIG as WEEKLY
+from app.lib.ledger.weekly import weekly_report
+from app.lib.shared.paths import outputs_dir, processed_dir, raw_dir
 from app.lib.shared.settings import Strict, config_for
 from app.lib.telemetry.env import settings_snippet
 from app.lib.telemetry.otlp import Telemetry, read_telemetry
 from app.lib.telemetry.store import write_telemetry
 from app.lib.transcripts.parse import Transcripts, read_transcripts, transcript_files
+from app.lib.waste.rules import find_waste, write_waste
 
 
 class CliConfig(Strict):
@@ -62,6 +71,7 @@ def backfill(source: Path, db: Path) -> str:
     db.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(db)) as con:
         write_ledger(con, transcripts)
+        hits = write_waste(con)
         unpriced = Counter(
             dict(
                 con.execute(
@@ -70,7 +80,7 @@ def backfill(source: Path, db: Path) -> str:
             )
         )
         warning = _export(con, db)
-    return _summary(transcripts, unpriced) + warning
+    return _summary(transcripts, unpriced) + f"\nFound {len(hits)} waste hits." + warning
 
 
 def _otel_summary(telemetry: Telemetry, con: duckdb.DuckDBPyConnection) -> str:
@@ -101,13 +111,47 @@ def load_otel(source: Path, db: Path) -> str:
         return _otel_summary(telemetry, con) + _export(con, db)
 
 
-def report(db: Path, window: str, now: datetime) -> str:
-    """Cost per project over the window ending at `now` (naive UTC)."""
+def _open(db: Path) -> duckdb.DuckDBPyConnection:
     if not db.is_file():
         raise SystemExit(f"No ledger at {db}. Run `ledger backfill` first.")
+    return duckdb.connect(str(db), read_only=True)
+
+
+def report(db: Path, window: str, now: datetime) -> str:
+    """Cost per project over the window ending at `now` (naive UTC)."""
     since = now - parse_window(window)
-    with duckdb.connect(str(db), read_only=True) as con:
+    with _open(db) as con:
         return format_report(cost_per_project(con, since), since)
+
+
+def waste(db: Path, window: str, now: datetime) -> str:
+    """Every waste hit in the window ending at `now` (naive UTC), most expensive first."""
+    since = now - parse_window(window)
+    with _open(db) as con:
+        hits = [hit for hit in find_waste(con) if hit.ts >= since]
+    lines = [f"{'rule':<20} {'times':>6} {'wasted_usd':>10}  {'session':<36}  detail"]
+    lines += [f"{h.rule:<20} {h.occurrences:>6} {h.wasted_usd:>10.2f}  {h.session_id:<36}  {h.detail}" for h in hits]
+    lines.append(f"{len(hits)} hits, {sum(h.wasted_usd for h in hits):.2f} USD estimated waste.")
+    return "\n".join(lines)
+
+
+def weekly(db: Path, out_dir: Path, week: str | None, now: datetime) -> str:
+    """Write the weekly report for `week` (such as 2026-W49), or the last full week, and say where."""
+    monday = parse_week(week) if week else monday_of(local_today(now)) - timedelta(days=7)
+    with _open(db) as con:
+        text = weekly_report(con, monday, load_budget())
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{week_label(monday)}.md"
+    path.write_text(text, encoding="utf-8")
+    return f"Wrote {path}"
+
+
+def alerts(db: Path, state: Path, now: datetime) -> str:
+    """Check today and this week against the limits, and notify each limit passed for the first time."""
+    config = load_budget()
+    with _open(db) as con:
+        breaches = breaches_now(con, now, config)
+    return format_status(config, breaches, notify_new(breaches, state, config.toast_app_id))
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -122,7 +166,22 @@ def _parser() -> argparse.ArgumentParser:
     env.add_argument("--traces", action="store_true", help="also turn on the traces beta")
     show = commands.add_parser("report", help="cost per project")
     show.add_argument("--last", default=CONFIG.default_window, help="window such as 30d")
+    hits = commands.add_parser("waste", help="waste hits, most expensive first")
+    hits.add_argument("--last", default=CONFIG.default_window, help="window such as 7d")
+    week = commands.add_parser("weekly", help="write the weekly Markdown report to outputs/")
+    week.add_argument("--week", help="ISO week such as 2026-W49; default is the last full week")
+    commands.add_parser("alerts", help="check the budget limits and notify once per limit passed")
     return parser
+
+
+def _read_command(args: argparse.Namespace, now: datetime) -> str:
+    if args.command == "waste":
+        return waste(args.db, args.last, now)
+    if args.command == "weekly":
+        return weekly(args.db, outputs_dir() / WEEKLY.dir_name, args.week, now)
+    if args.command == "alerts":
+        return alerts(args.db, args.db.parent / load_budget().state_file, now)
+    return report(args.db, args.last, now)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -136,6 +195,6 @@ def main(argv: list[str] | None = None) -> None:
         print(settings_snippet(args.traces))
     else:
         try:
-            print(report(args.db, args.last, datetime.now(UTC).replace(tzinfo=None)))
-        except ValueError as error:
+            print(_read_command(args, datetime.now(UTC).replace(tzinfo=None)))
+        except (ValueError, duckdb.Error) as error:
             raise SystemExit(str(error)) from error

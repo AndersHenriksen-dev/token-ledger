@@ -53,6 +53,17 @@ One line each: what I chose, and the reason. Include the options I chose against
 - Grafana 13.4 (Ubuntu image, the plugin needs glibc) with MotherDuck's DuckDB plugin 0.4.0, which is unsigned and allowed by name. I approved that.
 - Grafana reads Parquet copies in `data/processed/dashboard/`, written after every load and swapped in by rename. A DuckDB file allows one writing process, so a plugin holding `ledger.duckdb` open would block the loaders. The copies leave out `sessions.cwd` and the raw attribute JSON.
 - Every dashboard query is run against the fixtures in a test, with `$__timeFilter` widened, so a broken panel fails CI.
+- Waste rules are SQL over the transcript tables, not OTel: transcripts cover all history and every tool call has a file path or program, and adding OTel would count the same sessions twice.
+- Waste cost of tool output: a token of output is written to the cache once and then read on every later call in the same conversation, capped at 50 calls (`max_calls_in_context`) because a compact drops it. 4 bytes per token.
+- Repeated reads and test re-runs count only from the threshold on (the 3rd read or run), because the 2nd is often legitimate after an edit. Error loops count every call after the first failure, which told the model something.
+- Low cache hit is priced as the shortfall to 50% cache reads, at the gap between the input and cache read rates.
+- Expensive subagent is priced as its cost minus the same tokens at Sonnet 5.5 rates (`cheaper_price_key`).
+- No LLM judge: every rule decides from counts and sizes. One would only be needed to tell a useful re-read from a wasted one, and the threshold covers that well enough for a weekly look.
+- Days and weeks are local (`Europe/Copenhagen`, ISO weeks from Monday); the ledger stays UTC. `tzdata` is a dependency because Windows Python has no time zone database.
+- Budget amounts are personal dollars and the repo is public, so they live in a git-ignored `budget.local.yaml`; the tracked file has the limits off.
+- Budget alerts use a Windows toast through Windows PowerShell 5.1 with PowerShell's own app id, so nothing is installed or registered. Each breach notifies once (state in `data/processed/budget_alerts.json`); a failed toast tries again next run.
+- The weekly report runs the rules live instead of reading `waste_hits`, so it works on a ledger built before the table existed.
+- `waste_hits.detail` holds file base names (never full paths) and program names; it is exported for Grafana like `sessions.project`.
 - Sensitive columns: `transcript_tool_calls.file_path` and `sessions.cwd` hold local paths, including my user name. They stay in git-ignored `data/`.
 
 ## Data I do not trust
@@ -73,6 +84,10 @@ Problems that can change an answer go first.
 - Long-context surcharges are only in the price table for Sonnet 4/4.5 (above 200K) and Haiku 5.5 (above 100K). Other models with a long-context rate are under-costed for prompts above the threshold. Find them: `transcript_messages` where input plus cache tokens is above 200,000.
 - Haiku 5.5 cache read and write rates are taken as 0.1x, 1.25x and 2x input; the docs I checked give only input and output.
 - Fast mode is priced as 2x for Opus 5.5, Opus 5 and Fable 5.2, read from `usage.speed`. If older transcripts lack that field, fast calls are costed at standard rates.
+
+- Waste estimates are rough by design. Test re-runs cannot tell a full suite from one test: the ledger keeps only the program name. A compact earlier than 50 calls makes tool output costs too high. Check: compare `waste_hits` for one real session against the transcript by hand.
+- Rules can overlap: one large repeated read counts in repeated read and huge output. The weekly total is an upper bound and says so. An error loop costs a message once per tool, so parallel failing calls of two tools in one message count twice. Tool output is priced at the 5 minute cache write rate, low when the session uses 1 hour caching.
+- Waste hits are dated by their first occurrence, so a session that spans midnight on Sunday lands in the week it started.
 
 - The mock's response shapes come from the Usage and Cost API docs (December 2026). Details the docs do not show are guesses: the `api_actor` object (`api_key_id`, `name`), the list envelope and key fields for `users` and `api_keys`, and whether empty buckets are returned (the mock leaves them out). Check against one real response in milestone 5.
 - The mock does not enforce the real "within the last 365 days, not before 2026-01-01" rule, so old ranges that work on the mock can fail on the real API.

@@ -12,6 +12,7 @@ dependencies = [
     "duckdb>=2.0.1",
     "pydantic>=2.9",
     "pyyaml>=6.0",
+    "tzdata>=2026.6",
 ]
 
 [project.scripts]

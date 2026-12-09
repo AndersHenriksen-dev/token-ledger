@@ -1,0 +1,56 @@
+# Thresholds for the waste rules in docs/spec.md section 5. Every rule is checked per session.
+# Turning tool output into tokens: about 4 bytes per token for English text and code.
+bytes_per_token: 4
+# A tool result stays in context and is read from the cache on every later call, until a compact
+# drops it. Counting at most this many later calls keeps a long session from inflating the estimate.
+max_calls_in_context: 50
+
+# Same file read this many times in one session. Reads from this count on are waste.
+repeated_read:
+  tools: [Read]
+  min_reads: 3
+
+# Test runner started this many times in one session. Runs from this count on are waste.
+test_reruns:
+  programs: [pytest, jest, vitest, tox, nox]
+  min_runs: 3
+
+# One tool result over this size. The bytes past the limit are waste.
+huge_output:
+  max_bytes: 20480
+
+# Cache reads under this share of the prompt, in a session with more than min_calls API calls.
+# Waste is the shortfall, priced at the gap between the input and cache read rates.
+low_cache_hit:
+  min_share: 0.5
+  min_calls: 10
+
+# This many failing results in a row from the same tool, in one conversation. The calls that made
+# them are waste.
+error_loop:
+  min_failures: 5
+
+# A subagent on a model whose price key starts with model_prefix, writing fewer than
+# min_output_tokens in total. Waste is what it cost above the same tokens on cheaper_price_key.
+expensive_subagent:
+  model_prefix: claude-opus
+  min_output_tokens: 2000
+  cheaper_price_key: claude-sonnet-5-5
+
+# One concrete fix per rule, used by the weekly report for the rule that wasted the most.
+fixes:
+  repeated_read: >-
+    Add a CLAUDE.md rule: read a file once, then use offset and limit or grep for later lookups
+    instead of reading it again.
+  test_reruns: >-
+    Add a CLAUDE.md rule: after a failing run, re-run only the failing tests until they pass, then
+    the full suite once.
+  huge_output: >-
+    Pipe long command output through tail or grep, and read large files with offset and limit.
+  low_cache_hit: >-
+    Keep sessions going instead of starting new ones for the same task, and avoid changing
+    CLAUDE.md, tools or the model in the middle of a session: each change breaks the prompt cache.
+  error_loop: >-
+    Add a CLAUDE.md rule: after 3 failures of the same tool, stop and change the approach or ask.
+  expensive_subagent: >-
+    Set `model: haiku` or `model: sonnet` in the frontmatter of subagents that do small lookups.
