@@ -72,12 +72,17 @@ processors:
   batch: {}
 
 exporters:
+  # append: without it the exporter empties each file when the Collector starts, so a restart
+  # would wipe every earlier export.
   file/metrics:
     path: /otel/metrics.jsonl
+    append: true
   file/logs:
     path: /otel/logs.jsonl
+    append: true
   file/traces:
     path: /otel/traces.jsonl
+    append: true
 
 service:
   pipelines:

@@ -115,6 +115,11 @@ class TestRedaction:
         assert (telemetry.redacted_attributes, telemetry.dropped_events) == (4, 1)
         assert telemetry.spans[0].status == "error"
 
+    def test_collector_appends_so_a_restart_keeps_old_exports(self) -> None:
+        collector = yaml.safe_load((REPO_ROOT / "collector" / "otel-collector.yaml").read_text(encoding="utf-8"))
+        files = {name: cfg for name, cfg in collector["exporters"].items() if name.startswith("file/")}
+        assert len(files) == 3 and all(cfg.get("append") is True for cfg in files.values())
+
     def test_collector_deletes_every_key_the_loader_drops(self) -> None:
         collector = yaml.safe_load((REPO_ROOT / "collector" / "otel-collector.yaml").read_text(encoding="utf-8"))
         deleted = {action["key"] for action in collector["processors"]["attributes/redact"]["actions"]}
