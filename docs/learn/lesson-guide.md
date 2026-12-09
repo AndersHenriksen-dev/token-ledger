@@ -38,4 +38,5 @@ Use these headings, in this order. Leave one out only when it would be empty.
   percentages.
 - Facts about Claude Code, OpenTelemetry or the Anthropic APIs change. Link the doc they came from and say when it was
   checked.
+- `python` code blocks are checked by `ruff format` in CI. Run `uv run ruff format docs/learn` before committing.
 - Keep a lesson under about 400 lines. Split it into a concept lesson if it grows past that.
