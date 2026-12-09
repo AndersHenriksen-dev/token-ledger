@@ -73,6 +73,18 @@ class TestExport:
         assert "cwd" not in columns and "project" in columns
         assert not list(files.glob("*.tmp"))
 
+    def test_table_from_an_older_ledger_without_the_excluded_column(self, tmp_path: Path) -> None:
+        con = duckdb.connect()
+        con.execute("CREATE TABLE transcript_messages AS SELECT 'm1' AS message_id, 1.0 AS cost_usd")
+        assert export_dashboard_data(con, tmp_path) == ["transcript_messages"]
+
+    def test_present_column_is_left_out_whatever_its_case(self, tmp_path: Path) -> None:
+        con = duckdb.connect()
+        con.execute("CREATE TABLE transcript_messages AS SELECT 'm1' AS message_id, 'C:/Users/x' AS CWD")
+        export_dashboard_data(con, tmp_path)
+        columns = duckdb.sql(f"DESCRIBE SELECT * FROM '{tmp_path / 'transcript_messages.parquet'}'").fetchall()
+        assert [c[0] for c in columns] == ["message_id"]
+
     def test_missing_tables_are_skipped(self, tmp_path: Path) -> None:
         con = duckdb.connect()
         con.execute("CREATE TABLE sessions AS SELECT 1 AS session_id, 'x' AS cwd")
