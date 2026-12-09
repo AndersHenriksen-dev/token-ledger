@@ -96,9 +96,10 @@ Or open it read-only in Python, so you never hold the write lock:
 
 ```python
 import duckdb
+
 con = duckdb.connect("/tmp/demo.duckdb", read_only=True)
 con.sql("SELECT event_name, count(*) FROM otel_events GROUP BY 1").show()
-con.sql("SELECT attributes FROM otel_events LIMIT 1").show()   # the raw JSON
+con.sql("SELECT attributes FROM otel_events LIMIT 1").show()  # the raw JSON
 con.sql("SELECT * FROM read_parquet('/tmp/dashboard/sessions.parquet')").show()  # what Grafana sees
 ```
 
