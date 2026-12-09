@@ -77,16 +77,16 @@ gh api .../commits/{sha}/check-runs ────┘           │
                                      ledger prs, dashboard Parquet (pr_costs.parquet)
 ```
 
-The code lives in `src/app/lib/prs/`:
+The code lives in `src/app/lib/prs/`, the commands in [`src/app/lib/ledger/cli.py`](../../src/app/lib/ledger/cli.py) (`load_prs`, `prs_report`), and the tests in [`tests/prs/`](../../tests/prs/). The test fixture in [`tests/prs/conftest.py`](../../tests/prs/conftest.py) is the best worked example: 5 messages at $1 each, 4 PRs, and a comment saying where each message should land.
 
-- `fetch.py` talks to the outside world. It runs `git` to find each folder's remote and `gh api` for PRs and check
+- [`fetch.py`](../../src/app/lib/prs/fetch.py) talks to the outside world. It runs `git` to find each folder's remote and `gh api` for PRs and check
   runs. Every external command goes through one function, `_run`, so the tests replace that one function with a fake
   that answers like git and gh would. GitHub's JSON is parsed into Pydantic models that ignore unknown fields, because
   GitHub adds fields over time and that must not break the load.
-- `store.py` writes `repo_folders` and `prs`, then creates the three views. The heart is `PR_MESSAGES_SQL`: it joins
+- [`store.py`](../../src/app/lib/prs/store.py) writes `repo_folders` and `prs`, then creates the three views. The heart is `PR_MESSAGES_SQL`: it joins
   messages to sessions (for the folder), folders to repos, and repos plus branch to PRs, keeps only PRs that were
   still open at the message's time, and picks the first one with `row_number()`.
-- `report.py` reads `pr_costs` for PRs opened in the window and adds the merge rate, the merge plus CI rate, the
+- [`report.py`](../../src/app/lib/prs/report.py) reads `pr_costs` for PRs opened in the window and adds the merge rate, the merge plus CI rate, the
   median cost per merged PR with local sessions, and the unlinked share.
 
 Two small changes outside `prs/`: the transcript parser now keeps `gitBranch` per API call, and `transcript_messages`
@@ -100,6 +100,11 @@ uv run ledger backfill            # transcripts first: load-prs needs the sessio
 uv run ledger load-prs            # says how many repos, PRs and linked sessions it found
 uv run ledger prs --last 30d
 ```
+
+`load-prs` prints something like `Found 3 GitHub repos in 5 session folders (2 gone or not on GitHub).` and
+`Wrote 40 PRs. 6 sessions worked on 12 of them.` `prs` prints one row per PR (`token-ledger#8  merged  passed ...`)
+and, under the table, the merge rate, the merge plus CI rate, the median cost per merged PR with sessions, and the
+unlinked share.
 
 Then look at the links yourself:
 
@@ -131,20 +136,29 @@ Things to try:
 ## Check yourself
 
 1. Why is the link made per message and not per session?
+
+   <details><summary>Answer</summary>Sessions often start on `main` and move to a branch. Linking by the first branch would put the whole session on `main`.</details>
+
 2. A branch `fix/a` had PR 4 merged at 10:00 and PR 9 opened at 15:00. A message on `fix/a` at 12:00: which PR?
+
+   <details><summary>Answer</summary>PR 9. PR 4 had already closed, and PR 9 is the first PR still open at 12:00, even though it was opened later.</details>
+
 3. Why are `pr_costs` and `pr_messages` views and not tables?
+
+   <details><summary>Answer</summary>The transcripts and the PRs are loaded by separate commands. A table built by one would go stale when the other reruns.</details>
+
 4. A PR shows `merged`, CI `failed`. How can that happen, and does it count toward "merged with CI passed"?
+
+   <details><summary>Answer</summary>Someone merged despite red checks, which GitHub allows without branch protection. It does not count.</details>
+
 5. The unlinked share is 60%. Name two kinds of work that could explain it.
 
-Answers: (1) sessions often start on `main` and move to a branch. (2) PR 9, the first PR still open at 12:00.
-(3) the two inputs are loaded by separate commands, so a table would go stale. (4) someone merged despite red checks,
-which GitHub allows without branch protection; no, it does not count. (5) work on `main`, sessions in deleted folders, research
-sessions with no branch, branches that never became a PR.
+   <details><summary>Answer</summary>Work on `main` or a detached `HEAD`, sessions in deleted folders, research sessions with no branch, branches that never became a PR.</details>
 
 ## Read more
 
 - [docs/spec.md](../spec.md), section 5 (Analysis): the unit of work and the quality signal.
-- GitHub REST API: [list pull requests](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests) and
+- GitHub REST API (checked December 2026): [list pull requests](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests) and
   [list check runs for a Git reference](https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference).
 - DuckDB: [window functions](https://duckdb.org/docs/sql/functions/window_functions) (`row_number`) and
   [CREATE VIEW](https://duckdb.org/docs/sql/statements/create_view).
