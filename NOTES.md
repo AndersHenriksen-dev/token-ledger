@@ -65,6 +65,16 @@ One line each: what I chose, and the reason. Include the options I chose against
 - The weekly report runs the rules live instead of reading `waste_hits`, so it works on a ledger built before the table existed.
 - `waste_hits.detail` holds file base names (never full paths) and program names; it is exported for Grafana like `sessions.project`.
 - Sensitive columns: `transcript_tool_calls.file_path` and `sessions.cwd` hold local paths, including my user name. They stay in git-ignored `data/`.
+- Company view: `ledger load-admin` reads the mock (default) or the real org with one client; only the base URL and key differ, so code proven on the mock runs on the real API.
+- The client uses the standard library (`urllib`), not an SDK: five GET endpoints do not need one, and I see every header and page.
+- Usage and cost are read per UTC day, grouped by workspace, actor, model, product and speed (the API's limit of 5; speed because fast mode doubles the price), in 31-day chunks, 1,000 rows a page.
+- API answers are parsed with `extra="ignore"`, not `Strict`: a field Anthropic adds must not break the load. Config stays `Strict`.
+- The Admin key comes from `ANTHROPIC_ADMIN_KEY` in the environment or `.env`, read by `pydantic-settings` as a `SecretStr`. It is never printed or stored.
+- A team is a workspace. Budgets come from the mock's `/mock/budgets`; the real API has none, so real workspaces show no budget.
+- A part-covered month is projected to its end at the same daily rate. That is the number a budget alert should watch.
+- Reconciliation is per UTC day and model, Claude Code spend only, OTel first and transcripts where OTel has no row. Reasons are fixed SQL rules, no LLM: presence, timing and token totals already explain each gap.
+- `admin_price_check` prices the Admin API's own tokens with `prices.yaml`. On the mock the gap is under 1e-8, which shows the two share one price table.
+- Actor emails are never stored, only names. On the real org the name is mine, which stays in git-ignored `data/`.
 
 ## Data I do not trust
 
@@ -92,6 +102,11 @@ Problems that can change an answer go first.
 - The mock's response shapes come from the Usage and Cost API docs (December 2026). Details the docs do not show are guesses: the `api_actor` object (`api_key_id`, `name`), the list envelope and key fields for `users` and `api_keys`, and whether empty buckets are returned (the mock leaves them out). Check against one real response in milestone 5.
 - The mock does not enforce the real "within the last 365 days, not before 2026-01-01" rule, so old ranges that work on the mock can fail on the real API.
 - Mock usage is hourly. A `1m` bucket puts the whole hour at its first minute.
+- Reconciliation has only run on the mock, where nothing can match: the synthetic people are not me, so all 393 day-model rows (June to November) are "Admin only". The match rules are tested on hand-made rows. Still open: the real Console org.
+- Days are UTC on both sides. A session that crosses midnight UTC is split the same way in OTel and the Admin API, but a timestamp written in local time anywhere would shift a day.
+- The Admin API's model ids are assumed to equal the ones Claude Code reports. If the API drops the date suffix, every row lands in "local only" plus "Admin only" in pairs. Check on the first real load.
+- The API's `session_id` is a Managed Agents dimension, so reconciliation cannot go per Claude Code session; day and model is the finest shared key.
+- `admin_price_check` uses standard rates: a daily row cannot tell which requests were over a long-context threshold, so long-context use shows as a price gap.
 
 ## Next day
 

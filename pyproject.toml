@@ -11,6 +11,7 @@ authors = [{ name = "Anders Henriksen", email = "anhenr.dev@gmail.com" }]
 dependencies = [
     "duckdb>=2.0.1",
     "pydantic>=2.9",
+    "pydantic-settings>=2.16.4",
     "pyyaml>=6.0",
     "tzdata>=2026.6",
 ]

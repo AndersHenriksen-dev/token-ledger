@@ -4,17 +4,24 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import pytest
 
+from app.lib.admin.client import CONFIG as CLIENT
+from app.lib.admin.load import load_admin
 from app.lib.ledger.cli import backfill, load_otel
 from app.lib.ledger.dashboard import export_dashboard_data
+from app.lib.mock_admin.company import load_company
+from app.lib.mock_admin.server import serve
 from app.lib.shared.settings import REPO_ROOT
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
-DASHBOARD = REPO_ROOT / "grafana" / "dashboards" / "token-ledger.json"
+DASHBOARDS = sorted((REPO_ROOT / "grafana" / "dashboards").glob("*.json"))
 # What the plugin turns `$__timeFilter(col)` into, widened so every fixture row is in range.
 TIME_FILTER = re.compile(r"\$__timeFilter\(([\w.]+)\)")
 
@@ -24,18 +31,44 @@ def files(tmp_path_factory: pytest.TempPathFactory) -> Path:
     db = tmp_path_factory.mktemp("ledger") / "ledger.duckdb"
     backfill(FIXTURES / "transcripts", db)
     load_otel(FIXTURES / "otel", db)
+    # The mock company over a range that also holds the fixture sessions, so every reconciliation panel has rows.
+    server = serve(load_company(), "127.0.0.1", 0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setitem(CLIENT.base_urls, "mock", f"http://127.0.0.1:{server.server_address[1]}")
+            load_admin("mock", date(2026, 8, 25), date(2026, 12, 8), db, datetime(2026, 12, 9, tzinfo=UTC))
+    finally:
+        server.shutdown()
+        server.server_close()
+    with duckdb.connect(str(db)) as con:
+        export_dashboard_data(con, db.parent / "dashboard")
     return db.parent / "dashboard"
 
 
+def _panels() -> list[dict[str, Any]]:
+    return [p for path in DASHBOARDS for p in json.loads(path.read_text(encoding="utf-8"))["panels"]]
+
+
 def _queries() -> list[tuple[str, str]]:
-    panels = json.loads(DASHBOARD.read_text(encoding="utf-8"))["panels"]
-    return [(p["title"], t["rawSql"]) for p in panels for t in p.get("targets", [])]
+    return [(p["title"], t["rawSql"]) for p in _panels() for t in p.get("targets", [])]
 
 
 class TestExport:
     def test_every_table_is_written_without_private_columns(self, files: Path) -> None:
         names = sorted(path.stem for path in files.glob("*.parquet"))
-        assert names == ["otel_events", "otel_metrics", "otel_spans", "sessions", "transcript_messages", "waste_hits"]
+        assert names == [
+            "admin_price_check",
+            "company_budgets",
+            "company_daily",
+            "otel_events",
+            "otel_metrics",
+            "otel_spans",
+            "reconciliation",
+            "sessions",
+            "transcript_messages",
+            "waste_hits",
+        ]
         columns = {c for (c, *_) in duckdb.sql(f"DESCRIBE SELECT * FROM '{files / 'sessions.parquet'}'").fetchall()}
         assert "cwd" not in columns and "project" in columns
         assert not list(files.glob("*.tmp"))
@@ -48,12 +81,17 @@ class TestExport:
 
 class TestDashboardQueries:
     def test_panels_have_queries(self) -> None:
-        assert len(_queries()) >= 10
+        assert [path.name for path in DASHBOARDS] == ["company.json", "token-ledger.json"]
+        assert len(_queries()) >= 20
+
+    def test_panel_ids_are_unique_per_dashboard(self) -> None:
+        for path in DASHBOARDS:
+            ids = [p["id"] for p in json.loads(path.read_text(encoding="utf-8"))["panels"]]
+            assert len(ids) == len(set(ids)), path.name
 
     def test_targets_use_the_plugins_numeric_format(self) -> None:
-        panels = json.loads(DASHBOARD.read_text(encoding="utf-8"))["panels"]
         # The plugin rejects "table": its query struct holds the format as a number.
-        assert {t["format"] for p in panels for t in p.get("targets", [])} == {1}
+        assert {t["format"] for p in _panels() for t in p.get("targets", [])} == {1}
 
     @pytest.mark.parametrize(("title", "sql"), _queries())
     def test_no_huge_integers(self, files: Path, title: str, sql: str) -> None:
