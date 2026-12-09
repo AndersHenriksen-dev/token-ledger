@@ -28,6 +28,11 @@ redacted_keys:
   - error
   - user.email
   - host.name
+  - process.owner
+  - process.executable.path
+  - process.command
+  - process.command_line
+  - process.command_args
 # Events that exist only to carry content. Dropped whole, by the Collector and by the loader.
 dropped_events:
   - api_request_body

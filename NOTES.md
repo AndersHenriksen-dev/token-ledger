@@ -45,7 +45,7 @@ One line each: what I chose, and the reason. Include the options I chose against
 - Two planted spikes (Data Science in September, Growth in November) are the only months over budget, so budget alerts have a known answer.
 - Collector: otelcol-contrib 0.166.0 (pinned) in Docker Compose, ports published on 127.0.0.1 only, file exporter writing one JSONL file per signal to `data/raw/otel/`.
 - Redaction in three layers: Claude Code's own defaults, the Collector's `attributes/redact` and `filter/content` processors, and the loader's `redacted_keys` and `dropped_events`. A test keeps the Collector and loader lists equal. The Collector only deletes top-level keys; the loader also scrubs them inside nested array and map values. `error` is dropped too, though `api_error` messages are usually harmless: `error_type` and `status_code` stay, and they are enough for the error-loop rule.
-- `user.email` and `host.name` are deleted in the Collector; `user.id` (anonymous) and `organization.id` stay.
+- `user.email`, `host.name` and the `process.*` resource keys (owner is my Windows user name, paths hold it too) are deleted in the Collector; `user.id` (anonymous) and `organization.id` stay.
 - OTel tables keep every non-redacted attribute as JSON and pull typed columns out in SQL, so a new Claude Code attribute is kept without a code change.
 - `load-otel` rebuilds the three `otel_*` tables from all files each run, like the backfill. It never touches the transcript tables.
 - Traces stay opt-in (`ledger telemetry-env --traces`): spans are a Claude Code beta. Span events are never read, since `tool.output` lives there.

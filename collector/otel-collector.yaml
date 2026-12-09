@@ -15,7 +15,7 @@ receivers:
         endpoint: 0.0.0.0:4318
 
 processors:
-  # Content-bearing attributes, and the two that name me or my machine.
+  # Content-bearing attributes, and the ones that name me, my machine or my local paths.
   attributes/redact:
     actions:
       - {key: prompt, action: delete}
@@ -36,10 +36,20 @@ processors:
       - {key: error, action: delete}
       - {key: user.email, action: delete}
       - {key: host.name, action: delete}
+      - {key: process.owner, action: delete}
+      - {key: process.executable.path, action: delete}
+      - {key: process.command, action: delete}
+      - {key: process.command_line, action: delete}
+      - {key: process.command_args, action: delete}
   resource/redact:
     attributes:
       - {key: user.email, action: delete}
       - {key: host.name, action: delete}
+      - {key: process.owner, action: delete}
+      - {key: process.executable.path, action: delete}
+      - {key: process.command, action: delete}
+      - {key: process.command_line, action: delete}
+      - {key: process.command_args, action: delete}
   # Whole records that only exist to carry content: raw API bodies, the system prompt, tool output.
   filter/content:
     error_mode: ignore
