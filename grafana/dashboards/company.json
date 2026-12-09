@@ -1,0 +1,598 @@
+{
+  "uid": "token-ledger-company",
+  "title": "Token Ledger: company view",
+  "tags": [
+    "token-ledger"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "1h",
+  "time": {
+    "from": "now-6M",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Company spend (Admin API: the mock or the real Console org)",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Spend in range",
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT sum(cost_usd) AS cost_usd FROM read_parquet('/ledger/company_daily.parquet') WHERE $__timeFilter(day)",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "What the Admin API's cost endpoint reports for the organization in the time range."
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Spend per team per day",
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 18,
+        "h": 7
+      },
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "PIVOT (SELECT day::TIMESTAMP AS time, team, cost_usd FROM read_parquet('/ledger/company_daily.parquet') WHERE $__timeFilter(day)) ON team USING sum(cost_usd) GROUP BY time ORDER BY time",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "A team is a workspace. Spikes here are what budget alerts exist to catch."
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Budget against actual, per team and month",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 14,
+        "h": 9
+      },
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT month, team, cost_usd, budget_usd, projected_usd, projected_share_of_budget, over_budget FROM read_parquet('/ledger/company_budgets.parquet') WHERE $__timeFilter(month) ORDER BY month DESC, projected_share_of_budget DESC NULLS LAST",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cost_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "budget_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "projected_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "projected_share_of_budget"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "description": "A month the load only partly covers is projected to its end at the same daily rate. Budgets come from the mock; the real API has none."
+    },
+    {
+      "id": 5,
+      "type": "barchart",
+      "title": "Spend per team and product",
+      "gridPos": {
+        "x": 14,
+        "y": 8,
+        "w": 10,
+        "h": 9
+      },
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "PIVOT (SELECT team, product, cost_usd FROM read_parquet('/ledger/company_daily.parquet') WHERE $__timeFilter(day)) ON product USING sum(cost_usd) GROUP BY team ORDER BY team",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "stacking": "normal",
+        "orientation": "horizontal"
+      },
+      "description": "claude_code is people using Claude Code; messages_api is software calling the API with a key."
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Teams: unit cost",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT team, count(DISTINCT actor_id) FILTER (WHERE actor_type = 'user_actor') AS people, sum(requests)::BIGINT AS requests, sum(cost_usd) AS cost_usd, 1000 * sum(cost_usd) / nullif(sum(requests), 0) AS usd_per_1k_requests, sum(cache_read_tokens) / nullif(sum(uncached_input_tokens + cache_read_tokens + cache_write_tokens), 0) AS cache_hit_ratio FROM read_parquet('/ledger/company_daily.parquet') WHERE $__timeFilter(day) GROUP BY team ORDER BY cost_usd DESC",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cost_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "usd_per_1k_requests"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cache_hit_ratio"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "description": "Cost per 1,000 requests and cache hit ratio compare teams of different sizes fairly."
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Top 10 people by spend",
+      "gridPos": {
+        "x": 12,
+        "y": 17,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT actor_name, team, sum(requests)::BIGINT AS requests, sum(cost_usd) AS cost_usd FROM read_parquet('/ledger/company_daily.parquet') WHERE actor_type = 'user_actor' AND $__timeFilter(day) GROUP BY ALL ORDER BY cost_usd DESC LIMIT 10",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cost_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "description": "Chargeback per person. Emails are never stored."
+    },
+    {
+      "id": 8,
+      "type": "barchart",
+      "title": "Spend by model",
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT model, sum(cost_usd) AS cost_usd FROM read_parquet('/ledger/company_daily.parquet') WHERE $__timeFilter(day) GROUP BY model ORDER BY cost_usd DESC",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "legend": {
+          "showLegend": false
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Price check: Admin cost against my price table",
+      "gridPos": {
+        "x": 12,
+        "y": 25,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT month, model, admin_usd, priced_usd, gap_share, reason FROM read_parquet('/ledger/admin_price_check.parquet') WHERE $__timeFilter(month) ORDER BY abs(gap_share) DESC NULLS FIRST",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "admin_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "priced_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gap_share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "description": "The Admin API's own tokens priced with prices.yaml. A gap means the price table is stale or the org has a discount."
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Reconciliation: my numbers against the Admin API (Claude Code only)",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Gap by reason",
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 10,
+        "h": 8
+      },
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT reason, count(*) AS day_model_rows, sum(local_usd) AS local_usd, sum(admin_usd) AS admin_usd, sum(gap_usd) AS gap_usd FROM read_parquet('/ledger/reconciliation.parquet') WHERE $__timeFilter(day) GROUP BY reason ORDER BY abs(sum(gap_usd)) DESC",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "local_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "admin_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gap_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "description": "Local is OTel where it exists, else the transcripts. Against the mock nearly everything is Admin only, since the synthetic people are not me."
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Largest gaps, per day and model",
+      "gridPos": {
+        "x": 10,
+        "y": 33,
+        "w": 14,
+        "h": 8
+      },
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT day, model, local_source, local_usd, admin_usd, gap_usd, reason FROM read_parquet('/ledger/reconciliation.parquet') WHERE $__timeFilter(day) ORDER BY abs(gap_usd) DESC LIMIT 50",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "local_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "admin_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gap_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {}
+    }
+  ]
+}

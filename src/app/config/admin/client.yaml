@@ -1,0 +1,19 @@
+# Where the Admin API is and how the client reads it. `mock` is `uv run mock-admin-api` on this PC;
+# `real` is the Console organization, with the Admin key from ANTHROPIC_ADMIN_KEY (environment or .env).
+base_urls:
+  mock: http://127.0.0.1:8765
+  real: https://api.anthropic.com
+anthropic_version: "2023-06-01"
+beta: analytics-usage-cost-2026-08-24
+# Five dimensions is the API's limit. speed is there because fast mode changes the price per token.
+# (session_id is a Managed Agents dimension, not Claude Code's session, so it is not used.)
+group_by: [workspace_id, actor, model, product, speed]
+bucket: 1d
+# The API allows at most 31 days per request, so longer ranges are read in chunks of this size.
+chunk_days: 31
+page_limit: 1000
+default_days: 180
+timeout_seconds: 60
+# 429 and 5xx answers are retried this many times, waiting retry-after (or backoff_seconds doubling).
+max_retries: 3
+backoff_seconds: 2.0

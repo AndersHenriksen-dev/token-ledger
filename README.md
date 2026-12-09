@@ -27,8 +27,17 @@ uv run ledger telemetry-env       # the env block for ~/.claude/settings.json; a
 uv run ledger load-otel           # rebuild otel_metrics, otel_events and otel_spans from data/raw/otel/
 ```
 
+Company view (milestone 5), against the mock Admin API or a real Console org:
+
+```bash
+uv run mock-admin-api             # in a second terminal: a synthetic company on 127.0.0.1:8765
+uv run ledger load-admin          # the last 180 days of usage and cost from the mock, then reconcile
+uv run ledger load-admin --source real --since 2026-12-01   # the real org, with ANTHROPIC_ADMIN_KEY in .env
+uv run ledger reconcile           # rerun the comparison after a new backfill or load-otel
+```
+
 The dashboard is Grafana on http://127.0.0.1:3000 (first login admin/admin). It reads Parquet copies of the ledger
-that `backfill` and `load-otel` write to `data/processed/dashboard/`, so Grafana never locks the DuckDB file. Run a load before the first `docker compose up`, so that folder exists
+that `backfill` and `load-otel` write to `data/processed/dashboard/`, so Grafana never locks the DuckDB file. The second dashboard, "Token Ledger: company view", shows spend per team and person, budget against actual and the reconciliation. Run a load before the first `docker compose up`, so that folder exists
 and is yours rather than Docker's.
 
 Prompts, responses and tool content are removed three times: Claude Code redacts them unless an `OTEL_LOG_*` flag is

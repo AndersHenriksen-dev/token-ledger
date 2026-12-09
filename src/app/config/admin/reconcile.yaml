@@ -1,0 +1,5 @@
+# When two numbers count as the same: a gap within either limit is a match.
+tolerance_usd: 0.01
+tolerance_share: 0.02
+# Token totals this close are "the same tokens", so a cost gap points at prices, not at missing requests.
+token_tolerance_share: 0.01

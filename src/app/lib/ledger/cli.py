@@ -1,18 +1,19 @@
 """The `ledger` command.
 
-`backfill` and `load-otel` build the ledger; `report`, `waste`, `weekly` and `alerts` read it;
-`telemetry-env` sets telemetry up.
+`backfill`, `load-otel` and `load-admin` build the ledger; `report`, `waste`, `weekly`, `alerts` and `reconcile` read
+it; `telemetry-env` sets telemetry up.
 """
 
 from __future__ import annotations
 
 import argparse
 from collections import Counter
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
 
+from app.lib.admin.load import default_range, load_admin, reconcile_ledger
 from app.lib.ledger.budget import breaches_now, format_status, load_budget, notify_new
 from app.lib.ledger.dashboard import CONFIG as DASHBOARD
 from app.lib.ledger.dashboard import export_dashboard_data
@@ -61,6 +62,11 @@ def _export(con: duckdb.DuckDBPyConnection, db: Path) -> str:
     except (OSError, duckdb.IOException) as error:
         return f"\nDashboard files not refreshed ({error}). Rerun once Grafana is idle."
     return ""
+
+
+def _export_db(db: Path) -> str:
+    with duckdb.connect(str(db)) as con:
+        return _export(con, db)
 
 
 def backfill(source: Path, db: Path) -> str:
@@ -164,6 +170,11 @@ def _parser() -> argparse.ArgumentParser:
     otel.add_argument("--source", type=Path, default=raw_dir() / CONFIG.otel_dir, help="Collector output folder")
     env = commands.add_parser("telemetry-env", help="print the settings that send telemetry to the Collector")
     env.add_argument("--traces", action="store_true", help="also turn on the traces beta")
+    admin = commands.add_parser("load-admin", help="rebuild the company tables from the Admin API and reconcile")
+    admin.add_argument("--source", choices=["mock", "real"], default="mock", help="the mock (default) or the real org")
+    admin.add_argument("--since", type=date.fromisoformat, help="first UTC day, default 180 days back")
+    admin.add_argument("--until", type=date.fromisoformat, help="day after the last, default tomorrow")
+    commands.add_parser("reconcile", help="compare local Claude Code cost with the Admin API, gap by gap")
     show = commands.add_parser("report", help="cost per project")
     show.add_argument("--last", default=CONFIG.default_window, help="window such as 30d")
     hits = commands.add_parser("waste", help="waste hits, most expensive first")
@@ -191,6 +202,12 @@ def main(argv: list[str] | None = None) -> None:
         print(backfill(args.source, args.db))
     elif args.command == "load-otel":
         print(load_otel(args.source, args.db))
+    elif args.command == "load-admin":
+        since, until = default_range(datetime.now(UTC).date())
+        summary = load_admin(args.source, args.since or since, args.until or until, args.db, datetime.now(UTC))
+        print(summary + _export_db(args.db))
+    elif args.command == "reconcile":
+        print(reconcile_ledger(args.db) + _export_db(args.db))
     elif args.command == "telemetry-env":
         print(settings_snippet(args.traces))
     else:
