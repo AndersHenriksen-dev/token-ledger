@@ -19,7 +19,7 @@ PRICES_SCHEMA = """
 """
 MESSAGES_SCHEMA = """
     message_id VARCHAR, session_id VARCHAR, request_id VARCHAR, ts TIMESTAMP, model VARCHAR,
-    is_sidechain BOOLEAN, agent_id VARCHAR, git_branch VARCHAR, speed VARCHAR, input_tokens BIGINT,
+    is_sidechain BOOLEAN, agent_id VARCHAR, git_branch VARCHAR, cwd VARCHAR, speed VARCHAR, input_tokens BIGINT,
     output_tokens BIGINT,
     cache_read_tokens BIGINT, cache_write_5m_tokens BIGINT, cache_write_1h_tokens BIGINT,
     price_key VARCHAR, cost_usd DOUBLE
@@ -27,6 +27,9 @@ MESSAGES_SCHEMA = """
 TOOL_CALLS_SCHEMA = """
     tool_use_id VARCHAR, session_id VARCHAR, message_id VARCHAR, ts TIMESTAMP, tool_name VARCHAR,
     file_path VARCHAR, program VARCHAR, input_bytes BIGINT, result_bytes BIGINT, is_error BOOLEAN
+"""
+BRANCH_EVENTS_SCHEMA = """
+    session_id VARCHAR, message_id VARCHAR, ts TIMESTAMP, seq BIGINT, folder VARCHAR, branch VARCHAR, repo VARCHAR
 """
 SESSION_PLACES_SCHEMA = "session_id VARCHAR, project VARCHAR, cwd VARCHAR, git_branch VARCHAR"
 
@@ -71,6 +74,7 @@ def _message_rows(transcripts: Transcripts, table: PriceTable) -> list[tuple[Any
                 c.is_sidechain,
                 c.agent_id,
                 c.git_branch,
+                c.cwd,
                 c.speed,
                 c.input_tokens,
                 c.output_tokens,
@@ -109,6 +113,11 @@ def write_ledger(con: duckdb.DuckDBPyConnection, transcripts: Transcripts, table
         replace_table(con, "prices", PRICES_SCHEMA, _price_rows(table))
         replace_table(con, "transcript_messages", MESSAGES_SCHEMA, _message_rows(transcripts, table))
         replace_table(con, "transcript_tool_calls", TOOL_CALLS_SCHEMA, _tool_rows(transcripts))
+        events = [
+            (e.session_id, e.message_id, e.timestamp, e.seq, e.folder, e.branch, e.repo)
+            for e in transcripts.branch_events
+        ]
+        replace_table(con, "transcript_branch_events", BRANCH_EVENTS_SCHEMA, events)
         places = [(s.session_id, s.project, s.cwd, s.git_branch) for s in transcripts.sessions]
         replace_table(con, "session_places", SESSION_PLACES_SCHEMA, places)
         con.execute(SESSIONS_SQL)

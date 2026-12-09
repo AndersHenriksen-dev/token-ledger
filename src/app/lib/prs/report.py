@@ -10,7 +10,7 @@ import duckdb
 
 PR_COSTS_SQL = """
 SELECT repo, number, title, state, ci, merged, merged_and_passed, sessions, unpriced_calls,
-    input_tokens + output_tokens + cache_read_tokens + cache_write_tokens AS tokens, cost_usd
+    input_tokens + output_tokens + cache_read_tokens + cache_write_tokens AS tokens, cost_usd, inferred_cost_usd
 FROM pr_costs
 WHERE created_at >= $since
 ORDER BY created_at DESC, repo, number
@@ -40,6 +40,7 @@ class PrCost:
     unpriced_calls: int
     tokens: int
     cost_usd: float
+    inferred_cost_usd: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +82,10 @@ def _summary(report: PrReport) -> list[str]:
         f"{sum(1 for p in prs if p.sessions)} PRs have local sessions."
         + (f" Median cost per merged PR with sessions: {median(worked):.2f}." if worked else ""),
     ]
+    linked = sum(p.cost_usd for p in prs)
+    if linked:
+        inferred = sum(p.inferred_cost_usd for p in prs)
+        lines.append(f"Linked through git or gh commands, not the transcript's branch: {inferred / linked:.0%}.")
     if report.total_cost_usd:
         share = report.unlinked_cost_usd / report.total_cost_usd
         lines.append(f"Cost not linked to any PR: {report.unlinked_cost_usd:.2f} ({share:.0%} of the window).")

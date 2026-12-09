@@ -6,7 +6,7 @@ dir_name: dashboard
 tables:
   sessions: [cwd]
   pr_costs: []
-  transcript_messages: []
+  transcript_messages: [cwd]
   otel_events: [attributes]
   otel_metrics: [attributes]
   otel_spans: [attributes]

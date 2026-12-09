@@ -22,7 +22,7 @@ from app.lib.ledger.report import cost_per_project, format_report, parse_window
 from app.lib.ledger.store import write_ledger
 from app.lib.ledger.weekly import CONFIG as WEEKLY
 from app.lib.ledger.weekly import weekly_report
-from app.lib.prs.fetch import GitHubError, PullRequest, pulls_of, repo_folders
+from app.lib.prs.fetch import GitHubError, PullRequest, my_owners, pulls_of, repo_folders
 from app.lib.prs.report import format_pr_report, pr_report
 from app.lib.prs.store import write_prs
 from app.lib.shared.paths import outputs_dir, processed_dir, raw_dir
@@ -138,6 +138,23 @@ def _has_table(con: duckdb.DuckDBPyConnection, name: str) -> bool:
     return bool(found and found[0])
 
 
+# Every folder a message or a git command ran in, so a session that moved into a repo finds it.
+FOLDERS_SQL = """
+SELECT cwd FROM sessions WHERE cwd IS NOT NULL
+UNION SELECT cwd FROM transcript_messages WHERE cwd IS NOT NULL
+UNION SELECT folder FROM transcript_branch_events
+"""
+NAMED_REPOS_SQL = "SELECT DISTINCT repo FROM transcript_branch_events WHERE repo IS NOT NULL"
+
+
+def _unique_repos(repos: list[str]) -> list[str]:
+    """One spelling per repo: GitHub names are not case sensitive, so `Me/App` and `me/app` are one."""
+    by_key: dict[str, str] = {}
+    for repo in sorted(repos):
+        by_key.setdefault(repo.lower(), repo)
+    return sorted(by_key.values())
+
+
 def _fetch_prs(repos: list[str]) -> tuple[list[PullRequest], list[str]]:
     """Every repo's PRs, and one error line per repo that failed, so one bad repo does not stop the rest."""
     prs: list[PullRequest] = []
@@ -159,9 +176,15 @@ def load_prs(db: Path) -> str:
     with duckdb.connect(str(db)) as con:
         if not _has_table(con, "sessions"):
             raise SystemExit("No sessions in the ledger. Run `ledger backfill` first.")
-        cwds = [cwd for (cwd,) in con.execute("SELECT DISTINCT cwd FROM sessions WHERE cwd IS NOT NULL").fetchall()]
+        cwds = [cwd for (cwd,) in con.execute(FOLDERS_SQL).fetchall()]
         folders = repo_folders(cwds)
-        repos = sorted({f.repo for f in folders})
+        named = [repo for (repo,) in con.execute(NAMED_REPOS_SQL).fetchall()]
+        found = _unique_repos([f.repo for f in folders] + named)
+        try:
+            owners = my_owners()
+        except GitHubError as error:
+            raise SystemExit(str(error)) from error
+        repos = [repo for repo in found if repo.split("/")[0].lower() in owners]
         prs, errors = _fetch_prs(repos)
         write_prs(con, folders, prs)
         (linked_prs, linked_sessions) = con.execute(
@@ -169,8 +192,8 @@ def load_prs(db: Path) -> str:
             "FROM pr_messages JOIN transcript_messages m USING (message_id)"
         ).fetchone() or (0, 0)
         summary = (
-            f"Found {len(repos)} GitHub repos in {len(cwds)} session folders "
-            f"({len(cwds) - len(folders)} gone or not on GitHub).\n"
+            f"Found {len(found)} GitHub repos in {len(cwds)} folders "
+            f"({len(cwds) - len(folders)} gone or not on GitHub); read {len(repos)} that are mine.\n"
             f"Wrote {len(prs)} PRs. {linked_sessions} sessions worked on {linked_prs} of them."
         )
         summary += "".join(f"\n{line}" for line in errors)

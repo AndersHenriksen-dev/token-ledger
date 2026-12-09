@@ -17,6 +17,7 @@ from typing import Annotated, Any
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
 from app.lib.shared.settings import Strict, config_for
+from app.lib.transcripts.branches import branch_moves
 
 
 class ParseConfig(Strict):
@@ -126,6 +127,7 @@ class ApiCall:
     cache_write_5m_tokens: int
     cache_write_1h_tokens: int
     git_branch: str | None = None
+    cwd: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +144,19 @@ class ToolCall:
     input_bytes: int
     result_bytes: int | None = None
     is_error: bool | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BranchEvent:
+    """A shell command that put the session on a branch, for lines whose own `gitBranch` is only `HEAD`."""
+
+    session_id: str
+    message_id: str
+    timestamp: datetime
+    folder: str
+    branch: str
+    repo: str | None
+    seq: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +187,7 @@ class Transcripts:
     api_calls: list[ApiCall] = field(default_factory=list)
     tool_calls: list[ToolCall] = field(default_factory=list)
     sessions: list[Session] = field(default_factory=list)
+    branch_events: list[BranchEvent] = field(default_factory=list)
 
 
 def _utc(moment: datetime) -> datetime:
@@ -292,6 +308,7 @@ def _api_call(entry: Entry, session_id: str, timestamp: datetime) -> ApiCall | N
         is_sidechain=entry.is_sidechain,
         agent_id=entry.agent_id,
         git_branch=entry.git_branch,
+        cwd=entry.cwd,
         speed=usage.speed,
         input_tokens=usage.input_tokens,
         output_tokens=usage.output_tokens,
@@ -348,6 +365,22 @@ def _tool_uses(entry: Entry, session_id: str, timestamp: datetime) -> Iterator[T
         )
 
 
+def _branch_events(entry: Entry, session_id: str, timestamp: datetime) -> Iterator[tuple[str, BranchEvent]]:
+    """Branch moves in this line's shell commands, keyed by tool use id so a copied line counts once."""
+    message_id = entry.message.id if entry.message else None
+    if message_id is None or not entry.cwd:
+        return
+    for block in _blocks(entry):
+        command = block.input.get("command") if isinstance(block.input, dict) else None
+        if block.type != "tool_use" or block.id is None or block.name not in CONFIG.shell_tools:
+            continue
+        if not isinstance(command, str):
+            continue
+        for index, move in enumerate(branch_moves(command, entry.cwd)):
+            event = BranchEvent(session_id, message_id, timestamp, move.folder, move.branch, move.repo)
+            yield f"{block.id}/{index}", event
+
+
 def _tool_results(entry: Entry) -> Iterator[tuple[str, int, bool]]:
     for block in _blocks(entry):
         if block.type == "tool_result" and block.tool_use_id is not None:
@@ -396,6 +429,7 @@ def read_transcripts(files: Iterable[Path], source: Path) -> Transcripts:
     tools: dict[str, ToolCall] = {}
     results: dict[str, tuple[int, bool]] = {}
     sessions: dict[str, Session] = {}
+    events: dict[str, BranchEvent] = {}
     for path in files:
         transcripts.files += 1
         folder_name = path.relative_to(source).parts[0] if path.parent != source else source.name
@@ -412,6 +446,8 @@ def read_transcripts(files: Iterable[Path], source: Path) -> Transcripts:
                 calls[call.message_id] = _merge(known, call) if known else call
                 for tool in _tool_uses(entry, session_id, timestamp):
                     tools.setdefault(tool.tool_use_id, tool)
+                for key, event in _branch_events(entry, session_id, timestamp):
+                    events.setdefault(key, event)
             elif entry.type == "user":
                 for tool_use_id, size, is_error in _tool_results(entry):
                     results.setdefault(tool_use_id, (size, is_error))
@@ -423,4 +459,6 @@ def read_transcripts(files: Iterable[Path], source: Path) -> Transcripts:
         for tool in tools.values()
     ]
     transcripts.sessions = list(sessions.values())
+    # Moves in one message share its timestamp; `seq` keeps their order for "the last move".
+    transcripts.branch_events = [replace(event, seq=seq) for seq, event in enumerate(events.values())]
     return transcripts
