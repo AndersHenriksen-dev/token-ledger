@@ -1,7 +1,9 @@
 # Token Ledger
 
 Where my Claude Code tokens and money go, by project, session and model. Spec: [docs/spec.md](docs/spec.md).
-Lessons on how it works and why: [docs/learn/](docs/learn/README.md).
+New here? [docs/setup/quickstart.md](docs/setup/quickstart.md) goes from a blank Windows PC to a running ledger, and
+[docs/setup/tools.md](docs/setup/tools.md) explains every tool it uses. Lessons on how it works and why:
+[docs/learn/](docs/learn/README.md).
 
 ## How to run
 
