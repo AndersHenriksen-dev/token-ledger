@@ -119,6 +119,8 @@ class TestRedaction:
         collector = yaml.safe_load((REPO_ROOT / "collector" / "otel-collector.yaml").read_text(encoding="utf-8"))
         deleted = {action["key"] for action in collector["processors"]["attributes/redact"]["actions"]}
         assert deleted == set(CONFIG.redacted_keys)
+        resource = {action["key"] for action in collector["processors"]["resource/redact"]["attributes"]}
+        assert resource <= set(CONFIG.redacted_keys)
         dropped = " ".join(collector["processors"]["filter/content"]["logs"]["log_record"])
         assert all(f'"{name}"' in dropped for name in CONFIG.dropped_events)
 
