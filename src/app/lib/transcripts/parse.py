@@ -28,6 +28,8 @@ class ParseConfig(Strict):
     skipped_programs: list[str]
     max_program_length: int
     max_program_digits: int
+    image_bytes: int
+    worktree_dirs: list[str]
 
 
 CONFIG = config_for(__name__, ParseConfig)
@@ -181,11 +183,17 @@ def _utc(moment: datetime) -> datetime:
 def project_name(cwd: str | None, folder_name: str) -> str:
     """The last folder of the working directory, or the transcript folder's name when there is none.
 
+    A subagent's worktree under `.claude/worktrees/` belongs to the repo that holds it.
+
     Windows paths are read as Windows paths on any machine, so the tests and a Linux run agree.
     """
     if not cwd:
         return folder_name
     path = PureWindowsPath(cwd) if "\\" in cwd or ":" in cwd[:3] else PurePosixPath(cwd)
+    parts, marker = list(path.parts), CONFIG.worktree_dirs
+    for index in range(1, len(parts) - len(marker) + 1):
+        if parts[index : index + len(marker)] == marker:
+            return parts[index - 1]
     return path.name or folder_name
 
 
@@ -236,10 +244,19 @@ def _file_path(tool_input: dict[str, Any]) -> str | None:
 
 
 def _size_in_bytes(value: object) -> int:
+    """Size as the model sees it: text and JSON by their UTF-8 bytes, each image as `image_bytes`."""
     if value is None:
         return 0
+    if isinstance(value, list):
+        return sum(_block_size(block) for block in value)
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
     return len(text.encode("utf-8"))
+
+
+def _block_size(block: object) -> int:
+    if isinstance(block, dict) and block.get("type") == "image":
+        return CONFIG.image_bytes
+    return _size_in_bytes(block)
 
 
 def _cache_split(raw: object) -> CacheCreation | None:
