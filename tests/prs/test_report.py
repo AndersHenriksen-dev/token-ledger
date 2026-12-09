@@ -32,7 +32,7 @@ class TestPrReport:
 
     def test_text(self, ledger: duckdb.DuckDBPyConnection, clone: Path, gh: None) -> None:
         text = format_pr_report(pr_report(_loaded(ledger), datetime(2026, 11, 1)))
-        assert "me/alpha#1" in text and "merged  passed" in text
+        assert "alpha#1 " in text and "me/alpha" not in text and "merged  passed" in text
         assert "4 PRs: 1 merged (25%), 1 merged with CI passed (25%)." in text
         assert "Median cost per merged PR with sessions: 2.00." in text
         assert "Cost not linked to any PR: 2.00 (40% of the window)." in text
@@ -54,7 +54,7 @@ class TestCommands:
         assert "Wrote 4 PRs. 2 sessions worked on 2 of them." in loaded
         assert (tmp_path / "dashboard" / "pr_costs.parquet").is_file()
         main(["--db", str(db), "prs", "--last", "36500d"])
-        assert "me/alpha#3" in capsys.readouterr().out
+        assert "alpha#3" in capsys.readouterr().out
 
     def test_one_failing_repo_does_not_stop_the_rest(
         self, transcripts: Path, tmp_path: Path, clone: Path, gh: None, monkeypatch: pytest.MonkeyPatch

@@ -59,6 +59,11 @@ def pr_report(con: duckdb.DuckDBPyConnection, since: datetime) -> PrReport:
     return PrReport(since, prs, float(total), float(unlinked))
 
 
+def _pr_name(pr: PrCost) -> str:
+    """`name#12`: the owner is the same on every row, and dropping it keeps the number visible."""
+    return f"{pr.repo.split('/')[-1]}#{pr.number}"
+
+
 def _outcome(pr: PrCost) -> str:
     return "merged" if pr.merged else pr.state
 
@@ -90,7 +95,7 @@ def format_pr_report(report: PrReport) -> str:
     header = f"{'pr':<30} {'outcome':<7} {'ci':<7} {'sessions':>8} {'tokens':>14} {'cost_usd':>9}  title"
     lines = [f"Cost per PR opened since {report.since:%Y-%m-%d %H:%M} UTC (API list price)", header, "-" * len(header)]
     lines += [
-        f"{f'{p.repo}#{p.number}'[-30:]:<30} {_outcome(p):<7} {p.ci:<7} {p.sessions:>8} {p.tokens:>14,} "
+        f"{_pr_name(p)[:30]:<30} {_outcome(p):<7} {p.ci:<7} {p.sessions:>8} {p.tokens:>14,} "
         f"{p.cost_usd:>9.2f}  {p.title[:40]}"
         for p in report.prs
     ]
