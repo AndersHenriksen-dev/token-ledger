@@ -21,14 +21,20 @@ services:
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
     environment:
-      GF_PLUGINS_PREINSTALL_SYNC: motherduck-duckdb-datasource@0.4.0@https://github.com/motherduckdb/grafana-duckdb-datasource/releases/download/v0.4.0/motherduck-duckdb-datasource-0.4.0.zip
+      GF_PLUGINS_PREINSTALL_SYNC: motherduck-duckdb-datasource@0.4.6@https://github.com/motherduckdb/grafana-duckdb-datasource/releases/download/v0.4.6/motherduck-duckdb-datasource-0.4.6.zip
+      # 0.4.0 fails to load in Grafana 13 ("Could not load plugin"); 0.4.6 works.
       # The plugin is not signed by Grafana, so it has to be allowed by name.
       GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: motherduck-duckdb-datasource
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/token-ledger.json
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/token-ledger.json
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      # Grafana's own database: the admin password, preferences and the plugin survive a rebuild.
+      - grafana-data:/var/lib/grafana
       # Parquet copies of the ledger, rewritten by `ledger backfill` and `ledger load-otel`.
       - ./data/processed/dashboard:/ledger:ro
     ports:
       - "127.0.0.1:3000:3000"
+
+volumes:
+  grafana-data:
