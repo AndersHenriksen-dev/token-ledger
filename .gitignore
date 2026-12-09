@@ -25,6 +25,9 @@ outputs/*
 .claude/settings.local.json
 CLAUDE.local.md
 
+# Personal config overrides, such as real budget amounts
+src/app/config/**/*.local.yaml
+
 # Editors. The shared settings are tracked; everything else VS Code writes is not.
 .vscode/*
 !.vscode/settings.json

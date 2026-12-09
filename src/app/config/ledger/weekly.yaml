@@ -1,0 +1,4 @@
+# The weekly report, written to outputs/<dir_name>/<year>-W<week>.md.
+dir_name: weekly
+top_projects: 10
+top_wastes: 3

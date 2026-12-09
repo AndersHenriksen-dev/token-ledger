@@ -1,0 +1,10 @@
+# Optional spend limits in USD, at API list price (the same estimate as the rest of the ledger).
+# null turns a limit off. Real amounts are personal, so set them in budget.local.yaml next to this
+# file (git-ignored, same keys): when it exists, it is read instead of this one.
+daily_usd: null
+weekly_usd: null
+# Which limits have already raised a notification, so each one fires once. Under data/processed/.
+state_file: budget_alerts.json
+# Windows toast notifications need an app id; this is Windows PowerShell's own, present on every
+# Windows 10 and 11 machine, so nothing has to be registered.
+toast_app_id: '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'

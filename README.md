@@ -8,8 +8,15 @@ Where my Claude Code tokens and money go, by project, session and model. Spec: [
 uv sync
 uv run ledger backfill            # read ~/.claude/projects into data/processed/ledger.duckdb
 uv run ledger report --last 30d   # cost per project at API list price
+uv run ledger waste --last 7d     # waste hits from the six rules, most expensive first
+uv run ledger weekly              # write last week's report to outputs/weekly/<year>-W<week>.md
+uv run ledger alerts              # check the daily and weekly limits, Windows notification once per limit passed
 uv run pytest
 ```
+
+Budget limits are off until I set them in `src/app/config/ledger/budget.local.yaml` (git-ignored, same keys as
+`budget.yaml`). To get alerts without thinking about it, a Windows Task Scheduler task can run
+`uv run ledger backfill` and then `uv run ledger alerts` every hour.
 
 Live telemetry (needs Docker Desktop):
 

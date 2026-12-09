@@ -35,7 +35,7 @@ def _queries() -> list[tuple[str, str]]:
 class TestExport:
     def test_every_table_is_written_without_private_columns(self, files: Path) -> None:
         names = sorted(path.stem for path in files.glob("*.parquet"))
-        assert names == ["otel_events", "otel_metrics", "otel_spans", "sessions", "transcript_messages"]
+        assert names == ["otel_events", "otel_metrics", "otel_spans", "sessions", "transcript_messages", "waste_hits"]
         columns = {c for (c, *_) in duckdb.sql(f"DESCRIBE SELECT * FROM '{files / 'sessions.parquet'}'").fetchall()}
         assert "cwd" not in columns and "project" in columns
         assert not list(files.glob("*.tmp"))

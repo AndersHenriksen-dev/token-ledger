@@ -8,7 +8,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from app.lib.ledger.cli import backfill, load_otel, main, report
+from app.lib.ledger.cli import alerts, backfill, load_otel, main, report, waste, weekly
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "transcripts"
 
@@ -73,3 +73,41 @@ class TestOtelCommands:
     def test_telemetry_env_prints_traces_on_request(self, capsys: pytest.CaptureFixture[str]) -> None:
         main(["telemetry-env", "--traces"])
         assert "OTEL_TRACES_EXPORTER" in capsys.readouterr().out
+
+
+class TestWasteAndReportCommands:
+    def test_backfill_writes_the_waste_table(self, tmp_path: Path) -> None:
+        db = tmp_path / "ledger.duckdb"
+        assert "waste hits" in backfill(FIXTURE, db)
+        with duckdb.connect(str(db)) as con:
+            assert con.execute("SELECT count(*) FROM waste_hits").fetchone() is not None
+
+    def test_waste_lists_hits(self, tmp_path: Path) -> None:
+        db = tmp_path / "ledger.duckdb"
+        backfill(FIXTURE, db)
+        assert "USD estimated waste" in waste(db, "30d", datetime(2026, 12, 8))
+
+    def test_weekly_writes_the_last_full_week(self, tmp_path: Path) -> None:
+        db = tmp_path / "ledger.duckdb"
+        backfill(FIXTURE, db)
+        message = weekly(db, tmp_path / "weekly", None, datetime(2026, 12, 9, 12))
+        written = tmp_path / "weekly" / "2026-W49.md"
+        assert message == f"Wrote {written}"
+        assert "# Claude Code week 2026-W49" in written.read_text(encoding="utf-8")
+
+    def test_weekly_takes_a_week(self, tmp_path: Path) -> None:
+        db = tmp_path / "ledger.duckdb"
+        backfill(FIXTURE, db)
+        weekly(db, tmp_path, "2026-W50", datetime(2026, 12, 9))
+        assert (tmp_path / "2026-W50.md").is_file()
+
+    def test_bad_week_is_a_clean_error(self, tmp_path: Path) -> None:
+        db = tmp_path / "ledger.duckdb"
+        backfill(FIXTURE, db)
+        with pytest.raises(SystemExit, match="2026-W49"):
+            main(["--db", str(db), "weekly", "--week", "soon"])
+
+    def test_alerts_without_limits_says_how_to_set_them(self, tmp_path: Path) -> None:
+        db = tmp_path / "ledger.duckdb"
+        backfill(FIXTURE, db)
+        assert "budget.local.yaml" in alerts(db, tmp_path / "state.json", datetime(2026, 12, 9))
