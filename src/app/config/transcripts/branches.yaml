@@ -1,0 +1,6 @@
+# Commands that change the folder later parts of a command line run in (Bash and PowerShell).
+cd_commands: [cd, pushd, Set-Location, sl]
+# `git push` options that take a value, so the value is not read as the remote or the branch.
+push_options_with_value: [-o, --push-option, --repo, --receive-pack, --exec]
+# Longer names are more likely a mistake than a branch, and are not kept.
+max_branch_length: 100

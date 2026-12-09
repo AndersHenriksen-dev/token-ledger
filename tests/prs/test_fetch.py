@@ -59,15 +59,15 @@ class TestCiResult:
 class TestPullsOf:
     def test_reads_every_pr_with_its_ci(self) -> None:
         prs = {p.number: p for p in pulls_of("me/alpha")}
-        assert sorted(prs) == [1, 2, 3, 4]
+        assert sorted(prs) == [1, 2, 3, 4, 5]
         assert (prs[1].ci, prs[2].ci, prs[3].ci, prs[4].ci) == ("passed", "failed", "pending", "none")
         assert prs[4].from_fork and not prs[1].from_fork
         assert prs[1].merged_at == datetime(2026, 12, 1, 13) and prs[2].merged_at is None
         assert prs[1].head_ref == "feature/x" and prs[1].created_at.tzinfo is None
 
     def test_pages_until_a_short_page(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("app.lib.prs.fetch.CONFIG.page_size", 4)
-        assert len(pulls_of("me/alpha")) == 4
+        monkeypatch.setattr("app.lib.prs.fetch.CONFIG.page_size", 5)
+        assert len(pulls_of("me/alpha")) == 5
 
     def test_check_runs_on_a_later_page_count(
         self, monkeypatch: pytest.MonkeyPatch, fake_gh: Callable[[list[str]], str]

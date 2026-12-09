@@ -8,6 +8,9 @@ tokens of claude-opus-4-5 at $25 per million). The timeline:
 - 15:00 on feature/y, in a folder that is gone: no repo, so no PR.
 - PR 2 (feature/z) has no local work, failed CI and was closed without merging.
 - PR 4 comes from a fork's `main`, so my own work on `main` must not be linked to it.
+- Session s4 starts in `<tmp>`, which is not a repo, so every line says `HEAD`. At 16:00 it runs
+  `cd alpha && git switch -c feature/w`, works in alpha at 17:00, pushes at 18:00 and switches back
+  to main at 19:00. PR 5 (feature/w) is opened at 18:30: 16:00 to 18:00 belong to it, 19:00 does not.
 """
 
 from __future__ import annotations
@@ -27,14 +30,20 @@ from app.lib.transcripts.parse import read_transcripts, transcript_files
 REPO = "me/alpha"
 
 
-def _line(session: str, cwd: str, branch: str, hour: int) -> dict[str, Any]:
+def _line(session: str, cwd: str, branch: str, hour: int, command: str | None = None) -> dict[str, Any]:
+    content = [{"type": "tool_use", "id": f"tu_{session}_{hour}", "name": "Bash", "input": {"command": command}}]
     return {
         "type": "assistant",
         "sessionId": session,
         "cwd": cwd,
         "gitBranch": branch,
         "timestamp": f"2026-12-01T{hour:02d}:00:00Z",
-        "message": {"id": f"msg_{session}_{hour}", "model": "claude-opus-4-5", "usage": {"output_tokens": 40_000}},
+        "message": {
+            "id": f"msg_{session}_{hour}",
+            "model": "claude-opus-4-5",
+            "usage": {"output_tokens": 40_000},
+            "content": content if command else [],
+        },
     }
 
 
@@ -57,6 +66,7 @@ def _pull(
 
 
 PULLS = [
+    _pull(5, "feature/w", "2026-12-01T18:30:00Z", None, None),
     _pull(4, "main", "2026-12-01T08:00:00Z", None, None, head_repo="stranger/alpha"),
     _pull(3, "feature/x", "2026-12-01T16:00:00Z", None, None),
     _pull(2, "feature/z", "2026-12-01T09:00:00Z", None, "2026-12-01T09:30:00Z"),
@@ -67,6 +77,7 @@ CHECKS = {
     "sha2": [{"status": "completed", "conclusion": "failure"}],
     "sha3": [{"status": "in_progress", "conclusion": None}],
     "sha4": [],
+    "sha5": [{"status": "completed", "conclusion": "success"}],
 }
 
 
@@ -106,6 +117,10 @@ def transcripts(tmp_path: Path, clone: Path) -> Path:
         _line("s1", str(clone), "feature/x", 12),
         _line("s2", str(clone), "feature/x", 14),
         _line("s3", str(tmp_path / "gone"), "feature/y", 15),
+        _line("s4", str(tmp_path), "HEAD", 16, "cd alpha && git switch -c feature/w"),
+        _line("s4", str(clone), "HEAD", 17),
+        _line("s4", str(clone), "HEAD", 18, 'git add -A && git commit -m "w" && git push -u origin feature/w'),
+        _line("s4", str(clone), "HEAD", 19, "git switch main"),
     ]
     by_session: dict[str, list[str]] = {}
     for line in lines:

@@ -21,8 +21,8 @@ One line each: what I am taking to be true, and why nothing in the input settles
 - Claude Code sends metric points as delta by default, and `ledger telemetry-env` sets delta explicitly, so cost points can be summed. `load-otel` warns when it sees cumulative points.
 - Claude Code sends most event numbers as strings; typed columns use `TRY_CAST`, so a value that does not parse is NULL rather than a failed load.
 - Project is the last folder of the session's working directory. Two repos with the same folder name merge.
-- A message belongs to a PR when its transcript line's `gitBranch` is the PR's head branch, its session's folder is a clone of the PR's repo (from `git remote get-url origin`), and it was written before the PR closed. Work on a branch before the PR opened counts toward it.
-- A session's folder is its first working directory. A session that `cd`s into another repo is linked by the first one.
+- A message belongs to a PR when its branch is the PR's head branch, its line's folder is a clone of the PR's repo (from `git remote get-url origin`), and it was made before the PR closed. Work on a branch before the PR opened counts toward it.
+- A line's `cwd` follows the session when it `cd`s into another folder, but its `gitBranch` stays `HEAD` when the session started outside a repo. For those lines the branch comes from the session's own commands: the last `git switch`, `git checkout -b` or `-t`, `git push -u <remote> <branch>` or `gh pr create --head` at or before the message, in the same repo (any repo when the line's own folder is not one). A push without `-u` is ignored: `git push origin main` from a feature branch says nothing about where the session is. Heredoc bodies and quoted text are not read as commands, and a `cd ~` or `cd $X` makes the folder unknown until the next plain `cd`. A line that names a real branch always wins over a command.
 
 ## Decisions
 
@@ -40,6 +40,7 @@ One line each: what I chose, and the reason. Include the options I chose against
 - Public findings as percentages only, never raw dollars.
 - Milestone 1 rebuilds every table on each backfill: simple, idempotent, and fast enough for one person's history.
 - Prices live in `config/ledger/prices.yaml`, matched by longest model-id prefix. An unknown model gets no cost and is reported as unpriced, never guessed.
+- From git and gh commands the ledger keeps the folder, the branch name and a `gh --repo owner/name`, nothing else (`transcript_branch_events`). Branch names must look like branch names (letters, digits, `./+-_`, at most 100 characters), so an odd argument is dropped, not stored. I approved this on 9 December 2026.
 - Shell commands keep only the program name (`cd x && uv run pytest` is `pytest`); `VAR=value` prefixes are dropped and odd names become `other`, so no argument or secret is stored.
 - Mock Admin API (`uv run mock-admin-api`, localhost:8765) serves a seeded synthetic company: 4 teams as workspaces, 16 users, one production key per team, June to November 2026 hourly. Same seed, same ids and numbers, so tests and dashboards stay stable.
 - The mock mirrors the analytics `usage` and `cost` endpoints (beta `analytics-usage-cost-2026-08-24`) plus `workspaces`, `users`, `api_keys` and `me`. Team budgets come from `/mock/budgets`, a mock-only path, because the real API has no team budgets.
@@ -88,7 +89,7 @@ One line each: what I chose, and the reason. Include the options I chose against
 - CI is the latest check runs on the PR's head commit: any failed conclusion is `failed`, any unfinished run is `pending`, no runs is `none`. Commit statuses (the older status API) are not read.
 - `load-prs` asks GitHub for every PR of each repo, plus one check-runs call per PR: fine for my repos, slow for a repo with thousands of PRs.
 - The unlinked share in `ledger prs` counts messages in the window, while a PR's cost includes work on its branch before the window. The two are close, not on exactly the same basis.
-- Sensitive columns: `transcript_tool_calls.file_path` and `sessions.cwd` hold local paths, including my user name. They stay in git-ignored `data/`. `transcript_messages.git_branch` and `prs.title` are my own branch names and PR titles: not personal, but they can name private work, so they also stay local.
+- Sensitive columns: `transcript_tool_calls.file_path` and `sessions.cwd` hold local paths, including my user name. They stay in git-ignored `data/`, and the dashboard's Parquet files there too. `transcript_messages.cwd` and `transcript_branch_events.folder` hold local paths too, and are left out of the dashboard files. `transcript_messages.git_branch` and `prs.title` are my own branch names and PR titles: not personal, but they can name private work, so they also stay local.
 
 ## Data I do not trust
 
@@ -116,7 +117,8 @@ Problems that can change an answer go first.
 - The mock's response shapes come from the Usage and Cost API docs (December 2026). Details the docs do not show are guesses: the `api_actor` object (`api_key_id`, `name`), the list envelope and key fields for `users` and `api_keys`, and whether empty buckets are returned (the mock leaves them out). Check against one real response in milestone 5.
 - The mock does not enforce the real "within the last 365 days, not before 2026-01-01" rule, so old ranges that work on the mock can fail on the real API.
 - Cost per PR only sees local sessions. PRs built in cloud sessions (claude.ai/code) show 0 sessions and $0, so the cost of a cloud-built PR is not measured. `ledger prs` prints how many PRs have local sessions.
-- Checked on my PC: 30 of 96 PRs have local sessions, and 77% of 90 days' cost is not linked to any PR. Most of it is sessions started in a folder that is not a repo (my programming, portfolio and CTO folders): their lines say `gitBranch: HEAD`, and the repo and branch they worked on appear only in their git and gh commands, which the ledger does not keep. Still open: decide whether to read the branch from those commands.
+- Before branch moves were read from commands, 77% of 90 days' cost on my PC was not linked to any PR, mostly sessions started in a folder that is not a repo. `ledger prs` now prints how many calls were linked through a command (`inferred_calls` in `pr_costs`), so the inferred share can be checked.
+- Command parsing is a heuristic: `git checkout x` with no dot is read as a branch (it could be a folder), a plain `git push` names no branch, and work done before the first branch command in a HEAD session stays unlinked.
 - Mock usage is hourly. A `1m` bucket puts the whole hour at its first minute.
 - Reconciliation has only run on the mock, where nothing can match: the synthetic people are not me, so all 393 day-model rows (June to November) are "Admin only". The match rules are tested on hand-made rows. Still open: the real Console org.
 - Days are UTC on both sides. A session that crosses midnight UTC is split the same way in OTel and the Admin API, but a timestamp written in local time anywhere would shift a day.
