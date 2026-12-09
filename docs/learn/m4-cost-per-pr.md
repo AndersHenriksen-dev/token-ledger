@@ -148,6 +148,8 @@ Things to try:
   with sessions.
 - **PRs from forks are ignored.** Someone's fork PR from their own `main` would otherwise collect every message I
   wrote on my `main`. A PR counts as a fork when its head repo differs from its base repo.
+- **Only my repos are read.** A clone of someone else's project can have thousands of PRs. `load-prs` reads repos
+  owned by the signed-in gh user, plus any owner listed in `extra_owners` in `src/app/config/prs/fetch.yaml`.
 - **A deleted folder breaks the link.** The repo comes from the folder's git remote, read at `load-prs` time. A
   worktree or clone you deleted cannot be resolved, so its sessions stay unlinked.
 - **Inferred branches are a heuristic.** `git checkout x` could be a folder, a plain `git push` names no branch,

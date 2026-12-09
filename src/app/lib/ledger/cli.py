@@ -22,7 +22,7 @@ from app.lib.ledger.report import cost_per_project, format_report, parse_window
 from app.lib.ledger.store import write_ledger
 from app.lib.ledger.weekly import CONFIG as WEEKLY
 from app.lib.ledger.weekly import weekly_report
-from app.lib.prs.fetch import GitHubError, PullRequest, pulls_of, repo_folders
+from app.lib.prs.fetch import GitHubError, PullRequest, my_owners, pulls_of, repo_folders
 from app.lib.prs.report import format_pr_report, pr_report
 from app.lib.prs.store import write_prs
 from app.lib.shared.paths import outputs_dir, processed_dir, raw_dir
@@ -179,7 +179,12 @@ def load_prs(db: Path) -> str:
         cwds = [cwd for (cwd,) in con.execute(FOLDERS_SQL).fetchall()]
         folders = repo_folders(cwds)
         named = [repo for (repo,) in con.execute(NAMED_REPOS_SQL).fetchall()]
-        repos = _unique_repos([f.repo for f in folders] + named)
+        found = _unique_repos([f.repo for f in folders] + named)
+        try:
+            owners = my_owners()
+        except GitHubError as error:
+            raise SystemExit(str(error)) from error
+        repos = [repo for repo in found if repo.split("/")[0].lower() in owners]
         prs, errors = _fetch_prs(repos)
         write_prs(con, folders, prs)
         (linked_prs, linked_sessions) = con.execute(
@@ -187,8 +192,8 @@ def load_prs(db: Path) -> str:
             "FROM pr_messages JOIN transcript_messages m USING (message_id)"
         ).fetchone() or (0, 0)
         summary = (
-            f"Found {len(repos)} GitHub repos in {len(cwds)} folders "
-            f"({len(cwds) - len(folders)} gone or not on GitHub).\n"
+            f"Found {len(found)} GitHub repos in {len(cwds)} folders "
+            f"({len(cwds) - len(folders)} gone or not on GitHub); read {len(repos)} that are mine.\n"
             f"Wrote {len(prs)} PRs. {linked_sessions} sessions worked on {linked_prs} of them."
         )
         summary += "".join(f"\n{line}" for line in errors)

@@ -90,6 +90,8 @@ def fake_run(clone: Path) -> Callable[[list[str]], str]:
                 return "git@github.com:me/alpha.git\n"
             raise subprocess.CalledProcessError(2, args, stderr="No such remote")
         path = args[2]
+        if path == "user":
+            return json.dumps({"login": "Me"})
         if path.startswith(f"repos/{REPO}/pulls"):
             return json.dumps(PULLS if path.endswith("&page=1") else [])
         if "/check-runs" in path:

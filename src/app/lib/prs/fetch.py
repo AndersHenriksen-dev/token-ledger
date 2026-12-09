@@ -23,6 +23,7 @@ class FetchConfig(Strict):
     """Which remote names the repo, the page size, and what counts as failed CI."""
 
     remote: str
+    extra_owners: list[str]
     timeout_seconds: int
     page_size: int
     failed_conclusions: list[str]
@@ -56,6 +57,12 @@ class GhBranch(_Loose):
     ref: str
     sha: str
     repo: GhRepo | None = None
+
+
+class GhUser(_Loose):
+    """The signed-in GitHub user, from `GET /user`."""
+
+    login: str
 
 
 class GhPull(_Loose):
@@ -165,6 +172,16 @@ def _gh_api[T](path: str, shape: type[T]) -> T:
         return TypeAdapter(shape).validate_python(json.loads(raw))
     except (json.JSONDecodeError, ValidationError) as error:
         raise GitHubError(f"gh api {path} answered in an unexpected shape") from error
+
+
+def my_owners() -> set[str]:
+    """Owners whose repos are mine to measure: the signed-in gh user plus `extra_owners`, lower case.
+
+    Clones of other people's projects (an upstream I read, a library I patched) can have thousands of
+    PRs, none of them mine, and reading their CI would take many minutes.
+    """
+    login = _gh_api("user", GhUser).login
+    return {owner.lower() for owner in [login, *CONFIG.extra_owners]}
 
 
 def ci_result(runs: list[GhCheckRun]) -> CiResult:

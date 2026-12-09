@@ -1,5 +1,7 @@
 # The git remote whose URL names a folder's GitHub repo.
 remote: origin
+# Repos are read only when the signed-in gh user owns them, or one of these users or organizations does.
+extra_owners: []
 # Seconds before a hung git or gh call is given up.
 timeout_seconds: 60
 # Pull requests and check runs per page of the GitHub list endpoint (100 is GitHub's maximum).

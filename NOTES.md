@@ -84,6 +84,7 @@ One line each: what I chose, and the reason. Include the options I chose against
 - A reused branch name (merged, then reopened as a new PR) sends each message to the first PR, by creation time, that was still open when the message was written.
 - PRs opened from a fork are never linked: their branch name (often `main`) says nothing about my work. A fork is a PR whose head repo is not its base repo.
 - Two PRs open at once from the same branch (say to `main` and to a release branch): the older one takes every message. Rare for me, so left as is.
+- `load-prs` reads only repos owned by the signed-in gh user or `extra_owners` in `config/prs/fetch.yaml`. A clone of someone else's project (AndroidAPS has thousands of PRs) made a load take 10 minutes and time out, and none of its PRs are mine.
 - `load-prs` skips a repo that `gh` cannot read (renamed, deleted, rate limit) and says so; the other repos still load.
 - The link is a set of views (`pr_messages`, `pr_costs`, `pr_model_costs`), so `backfill` and `load-prs` can run in any order.
 - CI is the latest check runs on the PR's head commit: any failed conclusion is `failed`, any unfinished run is `pending`, no runs is `none`. Commit statuses (the older status API) are not read.
@@ -117,7 +118,7 @@ Problems that can change an answer go first.
 - The mock's response shapes come from the Usage and Cost API docs (December 2026). Details the docs do not show are guesses: the `api_actor` object (`api_key_id`, `name`), the list envelope and key fields for `users` and `api_keys`, and whether empty buckets are returned (the mock leaves them out). Check against one real response in milestone 5.
 - The mock does not enforce the real "within the last 365 days, not before 2026-01-01" rule, so old ranges that work on the mock can fail on the real API.
 - Cost per PR only sees local sessions. PRs built in cloud sessions (claude.ai/code) show 0 sessions and $0, so the cost of a cloud-built PR is not measured. `ledger prs` prints how many PRs have local sessions.
-- Before branch moves were read from commands, 77% of 90 days' cost on my PC was not linked to any PR, mostly sessions started in a folder that is not a repo. `ledger prs` now prints how many calls were linked through a command (`inferred_calls` in `pr_costs`), so the inferred share can be checked.
+- Before branch moves were read from commands, 77% of 90 days' cost on my PC was not linked to any PR, mostly sessions started in a folder that is not a repo. After, on 9 December 2026: 95 of 253 PRs have local sessions and the unlinked share is 59%; 43% of linked cost came through commands. I spot-checked the 5 PRs with the most inferred calls against git history: 4 clearly right, 1 (a branch that also held earlier training work) probably right.
 - Command parsing is a heuristic: `git checkout x` with no dot is read as a branch (it could be a folder), a plain `git push` names no branch, and work done before the first branch command in a HEAD session stays unlinked.
 - Mock usage is hourly. A `1m` bucket puts the whole hour at its first minute.
 - Reconciliation has only run on the mock, where nothing can match: the synthetic people are not me, so all 393 day-model rows (June to November) are "Admin only". The match rules are tested on hand-made rows. Still open: the real Console org.
