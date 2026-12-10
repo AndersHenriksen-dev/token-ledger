@@ -121,9 +121,11 @@ Problems that can change an answer go first.
 - Before branch moves were read from commands, 77% of 90 days' cost on my PC was not linked to any PR, mostly sessions started in a folder that is not a repo. After, on 9 December 2026: 95 of 253 PRs have local sessions and the unlinked share is 59%; 43% of linked cost came through commands. I spot-checked the 5 PRs with the most inferred calls against git history: 4 clearly right, 1 (a branch that also held earlier training work) probably right.
 - Command parsing is a heuristic: `git checkout x` with no dot is read as a branch (it could be a folder), a plain `git push` names no branch, and work done before the first branch command in a HEAD session stays unlinked.
 - Mock usage is hourly. A `1m` bucket puts the whole hour at its first minute.
-- Reconciliation has only run on the mock, where nothing can match: the synthetic people are not me, so all 393 day-model rows (June to November) are "Admin only". The match rules are tested on hand-made rows. Still open: the real Console org.
+- Reconciliation on the real Console org (10 December, 3 tiny calls made with a Console API key on 9 December): both billed day-model rows match OTel to within $0.000001, and the price check matches too. Every other local row is "local only" (11 rows) or "not in the Admin API yet" (2 rows), as expected for subscription use. On the mock nothing can match, since the synthetic people are not me.
 - Days are UTC on both sides. A session that crosses midnight UTC is split the same way in OTel and the Admin API, but a timestamp written in local time anywhere would shift a day.
-- The Admin API's model ids are assumed to equal the ones Claude Code reports. If the API drops the date suffix, every row lands in "local only" plus "Admin only" in pairs. Check on the first real load.
+- Model ids: the real API reports the same ids as Claude Code, date suffix included (`claude-haiku-4-5-20251001`), so day and model join cleanly.
+- Claude Code with a Console API key shows as `user_actor` with product `claude_code`, not as `api_actor`.
+- The real workspace list came back empty, while usage carried a `wrkspc_` id. Probably the default workspace, which the list leaves out. The team then shows as the raw id. Still open: confirm, and label it.
 - The API's `session_id` is a Managed Agents dimension, so reconciliation cannot go per Claude Code session; day and model is the finest shared key.
 - `admin_price_check` uses standard rates: a daily row cannot tell which requests were over a long-context threshold, so long-context use shows as a price gap.
 
