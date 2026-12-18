@@ -26,6 +26,7 @@ class CloudConfig(Strict):
 
     base_url: str
     timeout_seconds: float
+    user_agent: str
     file_pattern: str
 
 
@@ -92,7 +93,9 @@ def write_batches(folder: Path, batches: list[Batch]) -> list[Path]:
 def fetch_page(token: SecretStr, after: int) -> Page:
     """Read the next batches after `after` from the receiver."""
     url = f"{CONFIG.base_url}/pull?{urlencode({'after': after})}"
-    request = Request(url, headers={"Authorization": f"Bearer {token.get_secret_value()}"})
+    # Cloudflare refuses urllib's default user agent with a 403, so the request names itself.
+    headers = {"Authorization": f"Bearer {token.get_secret_value()}", "User-Agent": CONFIG.user_agent}
+    request = Request(url, headers=headers)
     with urlopen(request, timeout=CONFIG.timeout_seconds) as response:
         return Page.model_validate(json.load(response))
 
