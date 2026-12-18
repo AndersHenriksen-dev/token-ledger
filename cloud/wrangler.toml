@@ -1,0 +1,12 @@
+# Deploy with `npx wrangler deploy` from this folder. Set the two tokens once with
+# `npx wrangler secret put INGEST_TOKEN` and `npx wrangler secret put PULL_TOKEN`; they are never in git.
+# Create the table with `npx wrangler d1 execute token-ledger-otel --remote --file schema.sql`.
+name = "token-ledger-otel"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "token-ledger-otel"
+database_id = "8de780b3-d2d3-45fc-8f80-69e86327b065"

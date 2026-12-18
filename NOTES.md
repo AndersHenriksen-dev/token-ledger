@@ -7,7 +7,7 @@ Written while working, not afterwards. The README and the spoken summary are bui
 Show where my Claude Code tokens and money go, what was wasted, and whether a rule or model change made work cheaper without making it worse. Full spec: [docs/spec.md](docs/spec.md).
 
 - **Deliverable:** a local OTel Collector, DuckDB ledger, Grafana dashboard, weekly report and budget alerts, run with `docker compose up` and `uv run ledger`.
-- **Out of scope:** multi-user, cloud hosting, SaaS, cloud session telemetry, employer data.
+- **Out of scope:** multi-user, cloud hosting, SaaS, employer data. Cloud session telemetry was added on 18 December 2026 through a small Cloudflare receiver.
 - **Time:** tier S (milestones 1 and 2) first, about 2 weekends. Tiers M and L after; the company view and experiment get cut first.
 
 ## Assumptions
@@ -31,7 +31,10 @@ One line each: what I chose, and the reason. Include the options I chose against
 - Learning first, tool second, portfolio last.
 - One public repo; real telemetry and transcripts stay in git-ignored `data/` and `outputs/`. A second private repo adds sync work, no safety.
 - Collector plus DuckDB, Grafana on top: I learn the pieces instead of a packaged backend.
-- Local sessions only; cloud sessions would need a public OTLP endpoint.
+- Cloud sessions (claude.ai/code, project threads) keep no transcripts on my PC and my subscription never shows in the Admin API, so their only record is OTel. They send OTLP http/json to a Cloudflare Worker (`cloud/worker.js`) that stores each export in D1; `ledger pull-cloud` writes new batches into `data/raw/otel/` as `<signal>-cloud-<first>-<last>.jsonl`, and `load-otel` reads them with the Collector's files. Rejected: reading old sessions through the session-events tools (about 8k tokens per 100 events, with every prompt in them) and the Admin API (no subscription use).
+- The receiver has two tokens: an ingest token, saved as a network secret on the Default cloud environment so the cloud proxy adds it and no session can read it, and a pull token in my `.env`. The ingest token can only write.
+- Cloud rows carry `ledger.source=cloud` (from `OTEL_RESOURCE_ATTRIBUTES`) and export every 30 s, because a cloud container can be reclaimed soon after its last turn.
+- The receiver stores the export body as sent, so D1 holds `user.email`. The loader drops it on read, like every other redacted key, and D1 is in my own Cloudflare account.
 - Traces (beta) on from milestone 2.
 - Unit of work is a PR; quality signal is merged plus CI passed.
 - Admin API: a mock with a synthetic company plus a small real Console spend, since my subscription use never shows there.

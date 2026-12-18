@@ -1,7 +1,7 @@
 """The `ledger` command.
 
-`backfill`, `load-otel`, `load-admin` and `load-prs` build the ledger; `report`, `prs`, `waste`, `weekly`, `alerts`
-and `reconcile` read it; `telemetry-env` sets telemetry up.
+`backfill`, `pull-cloud`, `load-otel`, `load-admin` and `load-prs` build the ledger; `report`, `prs`, `waste`,
+`weekly`, `alerts` and `reconcile` read it; `telemetry-env` sets telemetry up.
 """
 
 from __future__ import annotations
@@ -27,7 +27,8 @@ from app.lib.prs.report import format_pr_report, pr_report
 from app.lib.prs.store import write_prs
 from app.lib.shared.paths import outputs_dir, processed_dir, raw_dir
 from app.lib.shared.settings import Strict, config_for
-from app.lib.telemetry.env import settings_snippet
+from app.lib.telemetry.cloud import pull_cloud
+from app.lib.telemetry.env import cloud_snippet, settings_snippet
 from app.lib.telemetry.otlp import Telemetry, read_telemetry
 from app.lib.telemetry.store import write_telemetry
 from app.lib.transcripts.parse import Transcripts, read_transcripts, transcript_files
@@ -246,8 +247,10 @@ def _parser() -> argparse.ArgumentParser:
     fill.add_argument("--source", type=Path, default=Path(CONFIG.source_dir).expanduser(), help="transcript folder")
     otel = commands.add_parser("load-otel", help="rebuild the otel tables from the Collector's files")
     otel.add_argument("--source", type=Path, default=raw_dir() / CONFIG.otel_dir, help="Collector output folder")
+    commands.add_parser("pull-cloud", help="fetch cloud session telemetry from the receiver into the otel folder")
     env = commands.add_parser("telemetry-env", help="print the settings that send telemetry to the Collector")
     env.add_argument("--traces", action="store_true", help="also turn on the traces beta")
+    env.add_argument("--cloud", action="store_true", help="the variables for the claude.ai cloud environment instead")
     admin = commands.add_parser("load-admin", help="rebuild the company tables from the Admin API and reconcile")
     admin.add_argument("--source", choices=["mock", "real"], default="mock", help="the mock (default) or the real org")
     admin.add_argument("--since", type=date.fromisoformat, help="first UTC day, default 180 days back")
@@ -283,6 +286,9 @@ def main(argv: list[str] | None = None) -> None:
     args = _parser().parse_args(argv)
     if args.command == "backfill":
         print(backfill(args.source, args.db))
+    elif args.command == "pull-cloud":
+        pulled = pull_cloud(raw_dir() / CONFIG.otel_dir)
+        print(f"Pulled {pulled.batches} cloud batches into {len(pulled.files)} files. Run load-otel to add them.")
     elif args.command == "load-otel":
         print(load_otel(args.source, args.db))
     elif args.command == "load-admin":
@@ -294,7 +300,7 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "load-prs":
         print(load_prs(args.db))
     elif args.command == "telemetry-env":
-        print(settings_snippet(args.traces))
+        print(cloud_snippet() if args.cloud else settings_snippet(args.traces))
     else:
         try:
             print(_read_command(args, datetime.now(UTC).replace(tzinfo=None)))
