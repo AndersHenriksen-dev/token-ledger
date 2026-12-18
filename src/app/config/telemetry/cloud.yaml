@@ -1,0 +1,8 @@
+# The Cloudflare receiver that cloud sessions send telemetry to (cloud/worker.js). The pull token
+# is not here: it comes from CLOUD_OTEL_PULL_TOKEN in the environment or the git-ignored .env.
+base_url: https://token-ledger-otel.andershenriksen-dev.workers.dev
+timeout_seconds: 60
+# Files land next to the Collector's, under the raw otel folder, so `load-otel` reads both without
+# a change. The name carries the first and last batch id, and the highest last id is where the
+# next pull starts, so the cursor is rebuilt from data/raw/ alone.
+file_pattern: "{signal}-cloud-{first:09d}-{last:09d}.jsonl"

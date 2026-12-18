@@ -36,6 +36,15 @@ uv run ledger telemetry-env       # the env block for ~/.claude/settings.json; a
 uv run ledger load-otel           # rebuild otel_metrics, otel_events and otel_spans from data/raw/otel/
 ```
 
+Cloud sessions (claude.ai/code) keep no transcripts on this PC. They send telemetry to a Cloudflare Worker
+(`cloud/worker.js`, D1 table in `cloud/schema.sql`), set up by `uv run ledger telemetry-env --cloud` plus a network
+secret on the cloud environment, and the ledger pulls it:
+
+```bash
+uv run ledger pull-cloud          # new cloud batches into data/raw/otel/, with CLOUD_OTEL_PULL_TOKEN in .env
+uv run ledger load-otel           # then rebuild the otel tables, local and cloud together
+```
+
 Company view (milestone 5), against the mock Admin API or a real Console org:
 
 ```bash

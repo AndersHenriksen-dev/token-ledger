@@ -1,4 +1,4 @@
-"""The settings block that turns on Claude Code's telemetry and points it at the local Collector."""
+"""The settings that turn on Claude Code's telemetry: local to the Collector, cloud to the receiver."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ class EnvConfig(Strict):
 
     base: dict[str, str]
     traces: dict[str, str]
+    cloud: dict[str, str]
     content_flags: list[str]
 
 
@@ -28,3 +29,9 @@ def settings_snippet(traces: bool) -> str:
     block = json.dumps({"env": telemetry_env(traces)}, indent=2)
     flags = ", ".join(CONFIG.content_flags)
     return f"{block}\n\nKeep these unset, or prompts and tool content reach the telemetry: {flags}"
+
+
+def cloud_snippet() -> str:
+    """`KEY=value` lines for the claude.ai cloud environment, which takes plain lines rather than JSON."""
+    lines = "\n".join(f"{key}={value}" for key, value in CONFIG.cloud.items())
+    return f"{lines}\n\nSave the ingest token as a network secret, not a variable. Keep the OTEL_LOG_* flags unset."
