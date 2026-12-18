@@ -3,7 +3,3 @@
 base_url: https://token-ledger-otel.andershenriksen-dev.workers.dev
 timeout_seconds: 60
 user_agent: token-ledger
-# Files land next to the Collector's, under the raw otel folder, so `load-otel` reads both without
-# a change. The name carries the first and last batch id, and the highest last id is where the
-# next pull starts, so the cursor is rebuilt from data/raw/ alone.
-file_pattern: "{signal}-cloud-{first:09d}-{last:09d}.jsonl"

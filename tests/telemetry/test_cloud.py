@@ -69,3 +69,10 @@ class TestPull:
     def test_refuses_without_a_token(self, tmp_path: Path) -> None:
         with pytest.raises(SystemExit, match="CLOUD_OTEL_PULL_TOKEN"):
             pull_cloud(tmp_path, CloudSecrets(cloud_otel_pull_token=None))
+
+    def test_stops_when_the_receiver_repeats_a_batch(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        (tmp_path / "metrics-cloud-000000001-000000005.jsonl").touch()
+        stale = Page(batches=[Batch(id=5, signal="metrics", body=_body("metrics"))])
+        monkeypatch.setattr(cloud, "fetch_page", lambda token, after: stale)
+        with pytest.raises(SystemExit, match="again"):
+            pull_cloud(tmp_path, _secrets())

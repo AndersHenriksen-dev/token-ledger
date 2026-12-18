@@ -27,7 +27,6 @@ class CloudConfig(Strict):
     base_url: str
     timeout_seconds: float
     user_agent: str
-    file_pattern: str
 
 
 CONFIG = config_for(__name__, CloudConfig)
@@ -67,7 +66,10 @@ class Pulled:
     files: list[Path]
 
 
-_LAST_ID = re.compile(r"-cloud-\d+-(\d+)\.jsonl$")
+# The name carries the first and last batch id, and the highest last id is where the next pull starts, so the cursor is
+# rebuilt from data/raw/ alone. Fixed in code rather than config: renaming would reset the cursor and duplicate rows.
+_FILE_NAME = "{signal}-cloud-{first:09d}-{last:09d}.jsonl"
+_LAST_ID = re.compile(r"-cloud-\d{9}-(\d{9})\.jsonl$")
 
 
 def last_pulled(folder: Path) -> int:
@@ -77,17 +79,24 @@ def last_pulled(folder: Path) -> int:
 
 
 def write_batches(folder: Path, batches: list[Batch]) -> list[Path]:
-    """Write one file per signal for a page of batches, one OTLP body per line, as the Collector does."""
+    """Write one file per signal for a page of batches, one OTLP body per line, as the Collector does.
+
+    Every file is written under a temporary name first and renamed only when all of them are complete, so a crash
+    never leaves a file whose last id moves the cursor past a batch that was not written.
+    """
     by_signal: dict[Signal, list[Batch]] = defaultdict(list)
     for batch in batches:
         by_signal[batch.signal].append(batch)
     folder.mkdir(parents=True, exist_ok=True)
-    paths = []
+    written = []
     for signal, group in sorted(by_signal.items()):
-        path = folder / CONFIG.file_pattern.format(signal=signal, first=group[0].id, last=group[-1].id)
-        path.write_text("".join(batch.body + "\n" for batch in group), encoding="utf-8")
-        paths.append(path)
-    return paths
+        path = folder / _FILE_NAME.format(signal=signal, first=group[0].id, last=group[-1].id)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text("".join(batch.body + "\n" for batch in group), encoding="utf-8")
+        written.append((temporary, path))
+    for temporary, path in written:
+        temporary.replace(path)
+    return [path for _, path in written]
 
 
 def fetch_page(token: SecretStr, after: int) -> Page:
@@ -104,13 +113,15 @@ def pull_cloud(folder: Path, secrets: CloudSecrets | None = None) -> Pulled:
     """Fetch every batch newer than what is on disk and write it under `folder`.
 
     Raises:
-        SystemExit: If no pull token is set.
+        SystemExit: If no pull token is set, or the receiver does not move past `after`.
     """
     token = (secrets or CloudSecrets()).cloud_otel_pull_token
     if token is None:
         raise SystemExit("Set CLOUD_OTEL_PULL_TOKEN in .env to pull cloud session telemetry.")
     after, count, files = last_pulled(folder), 0, []
     while batches := fetch_page(token, after).batches:
+        if batches[0].id <= after:
+            raise SystemExit(f"The receiver sent batch {batches[0].id} again after {after}; stopping.")
         files += write_batches(folder, batches)
         count += len(batches)
         after = batches[-1].id
