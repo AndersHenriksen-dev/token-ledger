@@ -391,6 +391,125 @@
         "overrides": []
       },
       "options": {}
+    },
+    {
+      "id": 13,
+      "type": "row",
+      "title": "Cloud sessions (claude.ai, ledger load-cloud)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 14,
+      "title": "Cloud cost in range",
+      "type": "stat",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 6,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT sum(cost_usd) AS cost_usd FROM read_parquet('/ledger/cloud_sessions.parquet') WHERE $__timeFilter(updated_at)",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Whole-session totals at API list price, for cloud sessions last active in the range. Not in the panels above."
+    },
+    {
+      "id": 15,
+      "title": "Cloud cost per project",
+      "type": "barchart",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 42,
+        "w": 6,
+        "h": 15
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT project, sum(cost_usd) AS cost_usd FROM read_parquet('/ledger/cloud_sessions.parquet') WHERE $__timeFilter(updated_at) GROUP BY 1 ORDER BY 2 DESC LIMIT 15",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "legend": {
+          "showLegend": false
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "Top 10 cloud sessions",
+      "type": "table",
+      "datasource": {
+        "type": "motherduck-duckdb-datasource",
+        "uid": "ledger"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 42,
+        "w": 12,
+        "h": 15
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "motherduck-duckdb-datasource",
+            "uid": "ledger"
+          },
+          "rawSql": "SELECT title, project, created_at, updated_at, tokens, cost_usd FROM read_parquet('/ledger/cloud_sessions.parquet') WHERE $__timeFilter(updated_at) ORDER BY cost_usd DESC LIMIT 10",
+          "format": 1,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
     }
   ]
 }

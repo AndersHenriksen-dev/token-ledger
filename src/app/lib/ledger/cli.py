@@ -1,7 +1,7 @@
 """The `ledger` command.
 
-`backfill`, `pull-cloud`, `load-otel`, `load-admin` and `load-prs` build the ledger; `report`, `prs`, `waste`,
-`weekly`, `alerts` and `reconcile` read it; `telemetry-env` sets telemetry up.
+`backfill`, `load-cloud`, `pull-cloud`, `load-otel`, `load-admin` and `load-prs` build the ledger; `report`, `prs`,
+`waste`, `weekly`, `alerts` and `reconcile` read it; `telemetry-env` sets telemetry up.
 """
 
 from __future__ import annotations
@@ -14,11 +14,13 @@ from pathlib import Path
 import duckdb
 
 from app.lib.admin.load import default_range, load_admin, reconcile_ledger
+from app.lib.cloud.sessions import CONFIG as CLOUD
+from app.lib.cloud.sessions import read_records, write_cloud_sessions
 from app.lib.ledger.budget import breaches_now, format_status, load_budget, notify_new
 from app.lib.ledger.dashboard import CONFIG as DASHBOARD
 from app.lib.ledger.dashboard import export_dashboard_data
 from app.lib.ledger.periods import local_today, monday_of, parse_week, week_label
-from app.lib.ledger.report import cost_per_project, format_report, parse_window
+from app.lib.ledger.report import cloud_cost_per_project, cost_per_project, format_report, merge_costs, parse_window
 from app.lib.ledger.store import write_ledger
 from app.lib.ledger.weekly import CONFIG as WEEKLY
 from app.lib.ledger.weekly import weekly_report
@@ -127,11 +129,22 @@ def _open(db: Path) -> duckdb.DuckDBPyConnection:
     return duckdb.connect(str(db), read_only=True)
 
 
+def load_cloud(source: Path, db: Path) -> str:
+    """Rebuild `cloud_sessions` from the collected records under `source` and say what was read."""
+    sessions = read_records(source)
+    db.parent.mkdir(parents=True, exist_ok=True)
+    with duckdb.connect(str(db)) as con:
+        written = write_cloud_sessions(con, sessions)
+        summary = f"Read {len(sessions.records)} cloud sessions ({sessions.bad_lines} bad lines), wrote {written}."
+        return summary + _export(con, db)
+
+
 def report(db: Path, window: str, now: datetime) -> str:
-    """Cost per project over the window ending at `now` (naive UTC)."""
+    """Cost per project over the window ending at `now` (naive UTC), local transcripts and cloud sessions together."""
     since = now - parse_window(window)
     with _open(db) as con:
-        return format_report(cost_per_project(con, since), since)
+        cloud = cloud_cost_per_project(con, since) if _has_table(con, "cloud_sessions") else []
+        return format_report(merge_costs(cost_per_project(con, since), cloud), since)
 
 
 def _has_table(con: duckdb.DuckDBPyConnection, name: str) -> bool:
@@ -247,6 +260,8 @@ def _parser() -> argparse.ArgumentParser:
     fill.add_argument("--source", type=Path, default=Path(CONFIG.source_dir).expanduser(), help="transcript folder")
     otel = commands.add_parser("load-otel", help="rebuild the otel tables from the Collector's files")
     otel.add_argument("--source", type=Path, default=raw_dir() / CONFIG.otel_dir, help="Collector output folder")
+    cloud = commands.add_parser("load-cloud", help="rebuild cloud_sessions from the collected cloud session totals")
+    cloud.add_argument("--source", type=Path, default=raw_dir() / CLOUD.dir_name, help="folder of record files")
     commands.add_parser("pull-cloud", help="fetch cloud session telemetry from the receiver into the otel folder")
     env = commands.add_parser("telemetry-env", help="print the settings that send telemetry to the Collector")
     env.add_argument("--traces", action="store_true", help="also turn on the traces beta")
@@ -286,6 +301,8 @@ def main(argv: list[str] | None = None) -> None:
     args = _parser().parse_args(argv)
     if args.command == "backfill":
         print(backfill(args.source, args.db))
+    elif args.command == "load-cloud":
+        print(load_cloud(args.source, args.db))
     elif args.command == "pull-cloud":
         pulled = pull_cloud(raw_dir() / CONFIG.otel_dir)
         print(f"Pulled {pulled.batches} cloud batches into {len(pulled.files)} files. Run load-otel to add them.")

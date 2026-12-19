@@ -14,7 +14,7 @@ import pytest
 
 from app.lib.admin.client import CONFIG as CLIENT
 from app.lib.admin.load import load_admin
-from app.lib.ledger.cli import backfill, load_otel
+from app.lib.ledger.cli import backfill, load_cloud, load_otel
 from app.lib.ledger.dashboard import export_dashboard_data
 from app.lib.mock_admin.company import load_company
 from app.lib.mock_admin.server import serve
@@ -31,6 +31,7 @@ def files(tmp_path_factory: pytest.TempPathFactory) -> Path:
     db = tmp_path_factory.mktemp("ledger") / "ledger.duckdb"
     backfill(FIXTURES / "transcripts", db)
     load_otel(FIXTURES / "otel", db)
+    load_cloud(FIXTURES / "cloud", db)
     # The mock company over a range that also holds the fixture sessions, so every reconciliation panel has rows.
     server = serve(load_company(), "127.0.0.1", 0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -59,6 +60,7 @@ class TestExport:
         names = sorted(path.stem for path in files.glob("*.parquet"))
         assert names == [
             "admin_price_check",
+            "cloud_sessions",
             "company_budgets",
             "company_daily",
             "otel_events",

@@ -15,6 +15,7 @@ tables:
   company_budgets: []
   reconciliation: []
   admin_price_check: []
+  cloud_sessions: []
 # A file Grafana is reading cannot be replaced on Windows: retry this many times, this far apart.
 replace_attempts: 5
 replace_wait_seconds: 0.5

@@ -28,6 +28,16 @@ ORDER BY cost_usd DESC, s.project
 """
 
 
+# Cloud sessions only have whole-session totals, so a session counts in the window when it was last active in it.
+CLOUD_COST_PER_PROJECT_SQL = """
+SELECT project, count(*) AS sessions, 0 AS api_calls, 0 AS unpriced_calls, sum(tokens) AS tokens,
+    sum(cost_usd) AS cost_usd
+FROM cloud_sessions
+WHERE updated_at >= $since
+GROUP BY project
+"""
+
+
 @dataclass(frozen=True, slots=True)
 class ProjectCost:
     """One project's spend in the window."""
@@ -52,6 +62,32 @@ def cost_per_project(con: duckdb.DuckDBPyConnection, since: datetime) -> list[Pr
     """Cost, tokens and sessions per project for API calls at or after `since` (naive UTC)."""
     rows = con.execute(COST_PER_PROJECT_SQL, {"since": since}).fetchall()
     return [ProjectCost(*row) for row in rows]
+
+
+def cloud_cost_per_project(con: duckdb.DuckDBPyConnection, since: datetime) -> list[ProjectCost]:
+    """Cost, tokens and sessions per project for cloud sessions last active at or after `since` (naive UTC)."""
+    rows = con.execute(CLOUD_COST_PER_PROJECT_SQL, {"since": since}).fetchall()
+    return [ProjectCost(*row) for row in rows]
+
+
+def merge_costs(*groups: list[ProjectCost]) -> list[ProjectCost]:
+    """Add up the rows of several sources per project, most expensive first."""
+    totals: dict[str, ProjectCost] = {}
+    for cost in (cost for group in groups for cost in group):
+        seen = totals.get(cost.project)
+        totals[cost.project] = (
+            cost
+            if seen is None
+            else ProjectCost(
+                cost.project,
+                seen.sessions + cost.sessions,
+                seen.api_calls + cost.api_calls,
+                seen.unpriced_calls + cost.unpriced_calls,
+                seen.tokens + cost.tokens,
+                seen.cost_usd + cost.cost_usd,
+            )
+        )
+    return sorted(totals.values(), key=lambda c: (-c.cost_usd, c.project))
 
 
 def format_report(costs: list[ProjectCost], since: datetime) -> str:
