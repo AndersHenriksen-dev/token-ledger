@@ -28,12 +28,12 @@ ORDER BY cost_usd DESC, s.project
 """
 
 
-# Cloud sessions only have whole-session totals, so a session counts in the window when it was last active in it.
+# Cloud sessions only have whole-session totals, so a session counts in full in the window when it was last active.
 CLOUD_COST_PER_PROJECT_SQL = """
 SELECT project, count(*) AS sessions, 0 AS api_calls, 0 AS unpriced_calls, sum(tokens) AS tokens,
     sum(cost_usd) AS cost_usd
 FROM cloud_sessions
-WHERE updated_at >= $since
+WHERE coalesce(updated_at, created_at) >= $since
 GROUP BY project
 """
 
