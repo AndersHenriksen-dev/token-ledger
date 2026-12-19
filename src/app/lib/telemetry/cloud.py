@@ -10,6 +10,7 @@ import json
 import re
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -50,6 +51,14 @@ class Batch(BaseModel):
     body: str
 
 
+class SessionsPage(BaseModel):
+    """The answer from `/sessions`: every collected cloud session record, each a JSON line as stored."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    records: list[str]
+
+
 class Page(BaseModel):
     """One answer from `/pull`. An empty list means everything has been read."""
 
@@ -64,6 +73,7 @@ class Pulled:
 
     batches: int
     files: list[Path]
+    sessions: int
 
 
 # The name carries the first and last batch id, and the highest last id is where the next pull starts, so the cursor is
@@ -99,18 +109,37 @@ def write_batches(folder: Path, batches: list[Batch]) -> list[Path]:
     return [path for _, path in written]
 
 
-def fetch_page(token: SecretStr, after: int) -> Page:
-    """Read the next batches after `after` from the receiver."""
-    url = f"{CONFIG.base_url}/pull?{urlencode({'after': after})}"
+def _get(token: SecretStr, path: str) -> object:
     # Cloudflare refuses urllib's default user agent with a 403, so the request names itself.
     headers = {"Authorization": f"Bearer {token.get_secret_value()}", "User-Agent": CONFIG.user_agent}
-    request = Request(url, headers=headers)
-    with urlopen(request, timeout=CONFIG.timeout_seconds) as response:
-        return Page.model_validate(json.load(response))
+    with urlopen(Request(f"{CONFIG.base_url}{path}", headers=headers), timeout=CONFIG.timeout_seconds) as response:
+        return json.load(response)
 
 
-def pull_cloud(folder: Path, secrets: CloudSecrets | None = None) -> Pulled:
-    """Fetch every batch newer than what is on disk and write it under `folder`.
+def fetch_page(token: SecretStr, after: int) -> Page:
+    """Read the next batches after `after` from the receiver."""
+    return Page.model_validate(_get(token, f"/pull?{urlencode({'after': after})}"))
+
+
+def fetch_sessions(token: SecretStr) -> SessionsPage:
+    """Read every cloud session record the collector stored."""
+    return SessionsPage.model_validate(_get(token, "/sessions"))
+
+
+def write_sessions(folder: Path, records: list[str], today: date) -> Path | None:
+    """Write the records as one dated file for `load-cloud`. A later file wins per session, so older ones can stay."""
+    if not records:
+        return None
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"sessions-receiver-{today:%Y-%m-%d}.jsonl"
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text("".join(record + "\n" for record in records), encoding="utf-8")
+    temporary.replace(path)
+    return path
+
+
+def pull_cloud(folder: Path, sessions_folder: Path, today: date, secrets: CloudSecrets | None = None) -> Pulled:
+    """Fetch every batch newer than what is on disk into `folder`, and the cloud session records into `sessions_folder`.
 
     Raises:
         SystemExit: If no pull token is set, or the receiver does not move past `after`.
@@ -125,4 +154,6 @@ def pull_cloud(folder: Path, secrets: CloudSecrets | None = None) -> Pulled:
         files += write_batches(folder, batches)
         count += len(batches)
         after = batches[-1].id
-    return Pulled(count, files)
+    records = fetch_sessions(token).records
+    written = write_sessions(sessions_folder, records, today)
+    return Pulled(count, files + ([written] if written else []), len(records))

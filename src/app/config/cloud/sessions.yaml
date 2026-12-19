@@ -1,0 +1,12 @@
+# Cloud session records, one JSON object per line, under the raw data folder. A later line for the
+# same session replaces an earlier one, so a new collection can simply be appended.
+dir_name: cloud
+file_glob: "*.jsonl"
+# A claude.ai project's chat runs as a session titled like this; its threads point to it as their
+# parent, so the quoted name becomes the project of both.
+coordinator_title: '^Project coordinator \("(?P<project>[^"]+)"\)$'
+# Used when a session has no project chat and no repository.
+fallback_project: cloud
+# Remote Control sessions ("bridge") ran on this PC, so their local transcripts already count them.
+# "error" marks a session the collector could not read.
+excluded_kinds: [bridge, error]

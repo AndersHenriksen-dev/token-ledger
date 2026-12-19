@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import pytest
 from pydantic import SecretStr
 
 from app.lib.telemetry import cloud
-from app.lib.telemetry.cloud import Batch, CloudSecrets, Page, last_pulled, pull_cloud, write_batches
+from app.lib.telemetry.cloud import (
+    Batch,
+    CloudSecrets,
+    Page,
+    SessionsPage,
+    last_pulled,
+    pull_cloud,
+    write_batches,
+)
 from app.lib.telemetry.otlp import read_telemetry
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "otel"
@@ -61,18 +70,28 @@ class TestPull:
             return pages[after]
 
         monkeypatch.setattr(cloud, "fetch_page", fake_fetch)
-        pulled = pull_cloud(tmp_path, _secrets())
+        monkeypatch.setattr(cloud, "fetch_sessions", lambda token: SessionsPage(records=['{"id": "s1"}']))
+        pulled = pull_cloud(tmp_path, tmp_path / "cloud", date(2026, 12, 19), _secrets())
         assert asked == [2, 3, 4]
         assert pulled.batches == 2
         assert last_pulled(tmp_path) == 4
+        assert pulled.sessions == 1
+        written = tmp_path / "cloud" / "sessions-receiver-2026-12-19.jsonl"
+        assert written.read_text(encoding="utf-8") == '{"id": "s1"}\n'
+
+    def test_no_session_records_writes_no_file(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(cloud, "fetch_page", lambda token, after: Page(batches=[]))
+        monkeypatch.setattr(cloud, "fetch_sessions", lambda token: SessionsPage(records=[]))
+        pulled = pull_cloud(tmp_path, tmp_path / "cloud", date(2026, 12, 19), _secrets())
+        assert (pulled.batches, pulled.sessions, pulled.files) == (0, 0, [])
 
     def test_refuses_without_a_token(self, tmp_path: Path) -> None:
         with pytest.raises(SystemExit, match="CLOUD_OTEL_PULL_TOKEN"):
-            pull_cloud(tmp_path, CloudSecrets(cloud_otel_pull_token=None))
+            pull_cloud(tmp_path, tmp_path / "cloud", date(2026, 12, 19), CloudSecrets(cloud_otel_pull_token=None))
 
     def test_stops_when_the_receiver_repeats_a_batch(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         (tmp_path / "metrics-cloud-000000001-000000005.jsonl").touch()
         stale = Page(batches=[Batch(id=5, signal="metrics", body=_body("metrics"))])
         monkeypatch.setattr(cloud, "fetch_page", lambda token, after: stale)
         with pytest.raises(SystemExit, match="again"):
-            pull_cloud(tmp_path, _secrets())
+            pull_cloud(tmp_path, tmp_path / "cloud", date(2026, 12, 19), _secrets())
