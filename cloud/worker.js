@@ -71,11 +71,19 @@ async function pull(request, env, url) {
   return Response.json({ batches: results });
 }
 
+// Cloud session totals, written by the collector straight into D1. All rows at once: there are a few hundred.
+async function sessions(request, env) {
+  if (!(await authorised(request, env.PULL_TOKEN))) return new Response("unauthorised", { status: 401 });
+  const { results } = await env.DB.prepare("SELECT record FROM cloud_sessions ORDER BY id").all();
+  return Response.json({ records: results.map((row) => row.record) });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "POST" && SIGNALS[url.pathname]) return ingest(request, env, SIGNALS[url.pathname]);
     if (request.method === "GET" && url.pathname === "/pull") return pull(request, env, url);
+    if (request.method === "GET" && url.pathname === "/sessions") return sessions(request, env);
     return new Response("not found", { status: 404 });
   },
 };

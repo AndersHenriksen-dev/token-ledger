@@ -262,7 +262,7 @@ def _parser() -> argparse.ArgumentParser:
     otel.add_argument("--source", type=Path, default=raw_dir() / CONFIG.otel_dir, help="Collector output folder")
     cloud = commands.add_parser("load-cloud", help="rebuild cloud_sessions from the collected cloud session totals")
     cloud.add_argument("--source", type=Path, default=raw_dir() / CLOUD.dir_name, help="folder of record files")
-    commands.add_parser("pull-cloud", help="fetch cloud session telemetry from the receiver into the otel folder")
+    commands.add_parser("pull-cloud", help="fetch cloud telemetry and session totals from the receiver")
     env = commands.add_parser("telemetry-env", help="print the settings that send telemetry to the Collector")
     env.add_argument("--traces", action="store_true", help="also turn on the traces beta")
     env.add_argument("--cloud", action="store_true", help="the variables for the claude.ai cloud environment instead")
@@ -304,8 +304,11 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "load-cloud":
         print(load_cloud(args.source, args.db))
     elif args.command == "pull-cloud":
-        pulled = pull_cloud(raw_dir() / CONFIG.otel_dir)
-        print(f"Pulled {pulled.batches} cloud batches into {len(pulled.files)} files. Run load-otel to add them.")
+        pulled = pull_cloud(raw_dir() / CONFIG.otel_dir, raw_dir() / CLOUD.dir_name, datetime.now(UTC).date())
+        print(
+            f"Pulled {pulled.batches} telemetry batches and {pulled.sessions} cloud session records "
+            f"into {len(pulled.files)} files. Run load-otel and load-cloud to add them."
+        )
     elif args.command == "load-otel":
         print(load_otel(args.source, args.db))
     elif args.command == "load-admin":

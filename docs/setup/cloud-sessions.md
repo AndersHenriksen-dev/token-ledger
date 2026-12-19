@@ -4,7 +4,8 @@ Cloud sessions (claude.ai/code and project threads) keep no transcript on my PC.
 
 - **From now on:** live OTel to the Cloudflare receiver (`cloud/`), pulled with `uv run ledger pull-cloud` and loaded
   with `uv run ledger load-otel`.
-- **History:** each cloud session's own totals, loaded with `uv run ledger load-cloud` from `data/raw/cloud/*.jsonl`.
+- **History:** each cloud session's own totals. A cloud thread stores them in the receiver's D1 table
+  `cloud_sessions`; `uv run ledger pull-cloud` writes them to `data/raw/cloud/` and `uv run ledger load-cloud` loads them.
 
 ## Collecting the totals
 
@@ -22,5 +23,7 @@ Only a cloud session can read other sessions, so a project thread collects them:
 
    `usage` is `external_metadata.usage`, or `null` when the session has none. A session that cannot be read gets
    `"environment_kind": "error"`.
-3. Save the file as `data/raw/cloud/sessions-<date>.jsonl` on the PC and run `uv run ledger load-cloud`. A later line
-   for the same session replaces an earlier one, so a new collection is simply another file.
+3. Store each line in D1 through the Cloudflare API (cloud sessions reach it with the environment's network secret):
+   `INSERT OR REPLACE INTO cloud_sessions (id, record, collected_at) VALUES (?, ?, ?)`, at most 30 rows a statement.
+4. On the PC, run `uv run ledger pull-cloud` and then `uv run ledger load-cloud`. A later file replaces an earlier
+   line for the same session, and a JSONL file dropped into `data/raw/cloud/` by hand loads the same way.
